@@ -10,14 +10,16 @@ import type { SheetPatch } from './sheetPatch';
  *   사진 상단 제목을 보고 모델이 판단하도록 프롬프트에 적어 둔다.
  */
 
-// gemini-flash-latest 는 Gemini API가 관리하는 별칭으로, 항상 최신 Flash 모델을 가리킨다.
-// (예전에 쓰던 gemini-2.0-flash 는 종료되어 404가 났다.)
-const GEMINI_MODEL = 'gemini-flash-latest';
+// 이미지 입력에서는 gemini-flash-latest 가 20~30초씩 걸려 타임아웃이 났고,
+// 같은 사진을 gemini-flash-lite-latest 는 1.6초에 읽었다(2026-12-05 실측).
+// 두 파일 모두 이 별칭을 쓴다.
+const GEMINI_MODEL = 'gemini-flash-lite-latest';
 const OPENAI_MODEL = 'gpt-4o-mini';
-const MAX_IMAGE_EDGE = 1600;
+export const MAX_IMAGE_EDGE = 1600;
+// 사진 여러 장 업로드 시간까지 감안한 상한. Flash Lite 응답은 1~2초대라
+// 이 시간을 넘기면 네트워크나 키 문제로 보고 끊는다.
 const REQUEST_TIMEOUT_MS = 120_000;
-// 최신 Flash 모델은 기본으로 생각(thinking)을 하며, 그 토큰도 출력 한도에 포함된다.
-// 사진 여러 장의 JSON을 잘라먹지 않도록 넉넉히 둔다.
+// 응답 JSON을 잘라먹지 않도록 넉넉히 둔다(Flash Lite 최대 출력 한도 안).
 const GEMINI_MAX_OUTPUT_TOKENS = 24_576;
 
 const PROMPT = `너는 한국어 사출성형기(HMI)와 핫러너 온도조절기 화면 사진을 읽어 사출조건표를 정리하는 현장 기술자다.
@@ -413,7 +415,7 @@ export function parseSheetResponse(text: string): SheetPatch {
   throw new Error('AI 응답 형식이 올바르지 않습니다');
 }
 
-function resizeDataUrl(dataUrl: string, maxEdge: number, quality: number): Promise<string> {
+export function resizeDataUrl(dataUrl: string, maxEdge: number, quality: number): Promise<string> {
   return new Promise((resolve) => {
     const image = new Image();
     image.onload = () => {

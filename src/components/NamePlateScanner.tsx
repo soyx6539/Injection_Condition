@@ -2,6 +2,11 @@ import { useRef, useState } from 'react';
 import { Camera, CheckCircle2, Images, LoaderCircle, ScanLine } from 'lucide-react';
 import type { NamePlateInfo } from '../types';
 import { getAiKey, getAiProvider } from '../storage';
+import { MAX_IMAGE_EDGE, resizeDataUrl } from '../services/sheetVision';
+
+// 명판은 한 장이라 Flash Lite 기준 2초 안팎에 끝난다. 60초를 넘기면
+// 업로드/네트워크 문제로 보고 기다림을 끝낸다.
+const PLATE_TIMEOUT_MS = 60_000;
 
 interface Props {
   value: NamePlateInfo;
@@ -52,24 +57,37 @@ function plateErrorMessage(provider: 'Gemini' | 'OpenAI', status: number): strin
 
 async function recognizeWithGemini(dataUrl: string, mimeType: string, key: string): Promise<NamePlateInfo> {
   const base64 = dataUrl.split(',')[1] || '';
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(key)}`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [{
-          parts: [
-            {
-              text: '이 이미지는 사출금형 제품의 name plate입니다. 글자를 확대해서 읽고 다음 JSON만 반환하세요. 키는 modelName, partName, codeNo이며, 읽을 수 없는 값은 빈 문자열로 하세요. 설명이나 마크다운은 쓰지 마세요.',
-            },
-            { inlineData: { mimeType, data: base64 } },
-          ],
-        }],
-        generationConfig: { responseMimeType: 'application/json' },
-      }),
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PLATE_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent?key=${encodeURIComponent(key)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          contents: [{
+            parts: [
+              {
+                text: '이 이미지는 사출금형 제품의 name plate입니다. 글자를 확대해서 읽고 다음 JSON만 반환하세요. 키는 modelName, partName, codeNo이며, 읽을 수 없는 값은 빈 문자열로 하세요. 설명이나 마크다운은 쓰지 마세요.',
+              },
+              { inlineData: { mimeType, data: base64 } },
+            ],
+          }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+        signal: controller.signal,
+      }
+    );
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('Gemini 응답이 60초를 넘겨 중단했습니다. 사진을 다시 찍거나 잠시 뒤 시도해 주세요');
     }
-  );
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!response.ok) throw new Error(plateErrorMessage('Gemini', response.status));
   const data: unknown = await response.json();
   const text = (((data as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }).candidates?.[0]?.content?.parts) || [])
@@ -79,27 +97,40 @@ async function recognizeWithGemini(dataUrl: string, mimeType: string, key: strin
 }
 
 async function recognizeWithOpenAi(dataUrl: string, key: string): Promise<NamePlateInfo> {
-  const response = await fetch('https://api.openai.com/v1/chat/completions', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: `Bearer ${key}`,
-    },
-    body: JSON.stringify({
-      model: 'gpt-4o-mini',
-      response_format: { type: 'json_object' },
-      messages: [{
-        role: 'user',
-        content: [
-          {
-            type: 'text',
-            text: '이 이미지는 사출금형 제품의 name plate입니다. 글자를 읽고 modelName, partName, codeNo 세 키를 가진 JSON만 반환하세요. 읽을 수 없는 값은 빈 문자열로 하세요.',
-          },
-          { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
-        ],
-      }],
-    }),
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), PLATE_TIMEOUT_MS);
+  let response: Response;
+  try {
+    response = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${key}`,
+      },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        response_format: { type: 'json_object' },
+        messages: [{
+          role: 'user',
+          content: [
+            {
+              type: 'text',
+              text: '이 이미지는 사출금형 제품의 name plate입니다. 글자를 읽고 modelName, partName, codeNo 세 키를 가진 JSON만 반환하세요. 읽을 수 없는 값은 빈 문자열로 하세요.',
+            },
+            { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
+          ],
+        }],
+      }),
+      signal: controller.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') {
+      throw new Error('OpenAI 응답이 60초를 넘겨 중단했습니다. 사진을 다시 찍거나 잠시 뒤 시도해 주세요');
+    }
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!response.ok) throw new Error(plateErrorMessage('OpenAI', response.status));
   const data: unknown = await response.json();
   const text = (data as { choices?: Array<{ message?: { content?: string } }> }).choices?.[0]?.message?.content || '';
@@ -131,9 +162,14 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
       setBusy(true);
       setStatus('name plate 인식 중...');
       try {
+        // 카메라 원본(수 MB)을 그대로 보내면 업로드가 길어져 타임아웃이 난다.
+        // 조건표 사진과 같은 기준(최대 1600px, JPEG 0.85)으로 줄여서 보낸다.
+        const resized = await resizeDataUrl(dataUrl, MAX_IMAGE_EDGE, 0.85);
+        const mimeMatch = resized.match(/^data:([^;]+);base64,/);
+        const mimeType = mimeMatch ? mimeMatch[1] : (file.type || 'image/jpeg');
         const result = getAiProvider() === 'openai'
-          ? await recognizeWithOpenAi(dataUrl, key)
-          : await recognizeWithGemini(dataUrl, file.type, key);
+          ? await recognizeWithOpenAi(resized, key)
+          : await recognizeWithGemini(resized, mimeType, key);
         const merged: NamePlateInfo = {
           modelName: result.modelName || value.modelName,
           partName: result.partName || value.partName,
