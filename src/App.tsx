@@ -398,7 +398,7 @@ export default function App() {
                   captureMode={capturing}
                 />
               )}
-              <SheetView sheet={sheet} update={updateSheet} forceOpen={capturing} />
+              <SheetView sheet={sheet} update={updateSheet} forceOpen={capturing} captureMode={capturing} />
             </div>
             {actionButtons}
           </>

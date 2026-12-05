@@ -47,6 +47,8 @@ interface Props {
   update: (fn: (draft: InjectionSheet) => void) => void;
   /** 이미지 저장용: 접힌 섹션까지 모두 펼쳐서 캡처한다. */
   forceOpen?: boolean;
+  /** 이미지 저장용: 네이티브 select는 캡처에 글자가 깨지므로 값만 글자로 그린다. */
+  captureMode?: boolean;
 }
 
 interface HotRunnerProps {
@@ -71,7 +73,7 @@ function TableHead({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SheetView({ sheet, update, forceOpen = false }: Props) {
+export function SheetView({ sheet, update, forceOpen = false, captureMode = false }: Props) {
   const resin = sheet.basic.resin.v;
   const totalCT = (sheet.basic.totalCT ?? { v: '' }).v;
   const { hasMissingTime, hasMissingHoldTime, holdSeconds } = calculateCycleTime(sheet);
@@ -89,19 +91,23 @@ export function SheetView({ sheet, update, forceOpen = false }: Props) {
         <div className="grid grid-cols-3 gap-2">
           <div className={FIELD_CLASS}>
             <div className={LABEL_CLASS}>수지</div>
-            <select
-              aria-label="수지"
-              value={resin}
-              onChange={(event) => {
-                const v = event.currentTarget.value;
-                update((d) => { d.basic.resin = { v }; });
-              }}
-              className="w-full rounded bg-transparent px-1 py-1 text-[12px] font-semibold text-[#1E293B] hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#dbe6ff]"
-            >
-              <option value="" disabled>선택</option>
-              {resin && !RESIN_OPTIONS.includes(resin) && <option value={resin} disabled>{resin}</option>}
-              {RESIN_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
-            </select>
+            {captureMode ? (
+              <div className="px-1 py-1 text-[12px] font-semibold text-[#1E293B]">{resin || '—'}</div>
+            ) : (
+              <select
+                aria-label="수지"
+                value={resin}
+                onChange={(event) => {
+                  const v = event.currentTarget.value;
+                  update((d) => { d.basic.resin = { v }; });
+                }}
+                className="w-full rounded bg-transparent px-1 py-1 text-[12px] font-semibold text-[#1E293B] hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#dbe6ff]"
+              >
+                <option value="" disabled>선택</option>
+                {resin && !RESIN_OPTIONS.includes(resin) && <option value={resin} disabled>{resin}</option>}
+                {RESIN_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+              </select>
+            )}
           </div>
           {([['Grade', 'grade'], ['Color', 'color']] as const).map(([label, key]) => (
             <div key={key} className={FIELD_CLASS}>
@@ -288,18 +294,22 @@ export function SheetView({ sheet, update, forceOpen = false }: Props) {
                     {getGateStatus(g.select.v, g.delayTime.v, g.actionTime.v)}
                   </td>
                   <td className="border-b border-[#e6ecf3] p-0">
-                    <select
-                      aria-label={`${g.no} Mode`}
-                      value={getGateMode(g.select.v)}
-                      onChange={(event) => {
-                        const v = event.currentTarget.value;
-                        update((d) => { d.gates[i].select = { v }; });
-                      }}
-                      className="w-full min-w-0 cursor-pointer appearance-none rounded bg-transparent px-1 py-1 text-center text-[12px] text-slate-800 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#dbe6ff]"
-                    >
-                      <option value="" aria-label="선택 해제">—</option>
-                      {GATE_MODES.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
-                    </select>
+                    {captureMode ? (
+                      <div className="px-1 py-1 text-center text-[12px] text-slate-800">{getGateMode(g.select.v) || '—'}</div>
+                    ) : (
+                      <select
+                        aria-label={`${g.no} Mode`}
+                        value={getGateMode(g.select.v)}
+                        onChange={(event) => {
+                          const v = event.currentTarget.value;
+                          update((d) => { d.gates[i].select = { v }; });
+                        }}
+                        className="w-full min-w-0 cursor-pointer appearance-none rounded bg-transparent px-1 py-1 text-center text-[12px] text-slate-800 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#dbe6ff]"
+                      >
+                        <option value="" aria-label="선택 해제">—</option>
+                        {GATE_MODES.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
+                      </select>
+                    )}
                   </td>
                   <RowCell value={g.delayTime.v} onChange={(v) => update((d) => { d.gates[i].delayTime = { v }; })} />
                   <RowCell value={g.actionTime.v} onChange={(v) => update((d) => { d.gates[i].actionTime = { v }; })} />
