@@ -308,3 +308,19 @@ export async function shareSheet(
 /** 파일 첨부가 안 되는 브라우저에서 보여줄 안내 문구. */
 export const FILE_SHARE_FALLBACK_NOTICE =
   "브라우저가 파일 직접 첨부를 지원하지 않아 텍스트 요약으로 열었습니다. 위 '엑셀 저장'으로 받은 파일을 첨부해 주세요.";
+
+/**
+ * 메일 자동 첨부가 안 되는 환경(안드로이드 크롬 등 mailto 폴백)에서
+ * 사용자가 엑셀 파일을 빠뜨리지 않도록 화면에 띄우는 안내.
+ */
+export const MAIL_ATTACH_NOTICE_TITLE = '📎 엑셀 파일은 자동 첨부되지 않습니다';
+export const MAIL_ATTACH_TOAST = '메일로 넘겼습니다. 다운로드 폴더의 엑셀 파일을 직접 첨부해 주세요';
+
+/** 안내에 표시할 파일명. 저장해 둔 파일이 있으면 그 이름을, 없으면 지금 조건표로 만들 이름을 쓴다. */
+export function resolveMailAttachFileName(
+  saved: ExcelFile | null | undefined,
+  sheet: InjectionSheet,
+  namePlate: NamePlateInfo,
+): string {
+  return saved?.fileName ?? getExcelFileName(sheet, namePlate);
+}

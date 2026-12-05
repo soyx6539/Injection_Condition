@@ -6,7 +6,8 @@ import type { HistoryEntry, InjectionSheet, NamePlateInfo, SheetPhoto, SheetPhot
 import { createSampleSheet, emptySheet } from './sampleData';
 import { syncTotalCT } from './cycleTime';
 import {
-  createExcelFile, downloadExcel, openMail, shareSheet, FILE_SHARE_FALLBACK_NOTICE, type ExcelFile,
+  createExcelFile, downloadExcel, openMail, shareSheet, FILE_SHARE_FALLBACK_NOTICE,
+  MAIL_ATTACH_TOAST, resolveMailAttachFileName, type ExcelFile,
 } from './exportUtils';
 import {
   deleteHistoryEntry, getAiKey, getAiProvider, loadHistory,
@@ -19,6 +20,7 @@ import { classifySheetPhotos } from './services/sheetVision';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryPanel } from './components/HistoryPanel';
 import { TrialReportView } from './components/TrialReportView';
+import { ShareNoticeCard, type ShareNotice } from './components/ShareNoticeCard';
 
 export type Tab = 'sheet' | 'report';
 
@@ -37,8 +39,9 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savingExcel, setSavingExcel] = useState(false);
   const [savedExcelKey, setSavedExcelKey] = useState<string | null>(null);
-  const [shareNotice, setShareNotice] = useState('');
+  const [shareNotice, setShareNotice] = useState<ShareNotice | null>(null);
   const [toast, setToast] = useState('');
+  const toastTimerRef = useRef<number | null>(null);
   // 저장한 시점의 .xlsx 파일을 그대로 공유에 쓴다(공유 시 다시 만들지 않아 파일이 어긋나지 않음).
   const savedExcelRef = useRef<{ key: string; excel: ExcelFile } | null>(null);
   const excelKey = useMemo(() => JSON.stringify([
@@ -53,9 +56,10 @@ export default function App() {
     sheetRef.current = sheet;
   }, [sheet]);
 
-  const showToast = useCallback((msg: string) => {
+  const showToast = useCallback((msg: string, duration = 2200) => {
     setToast(msg);
-    setTimeout(() => setToast(''), 2200);
+    if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(''), duration);
   }, []);
 
   useEffect(() => {
@@ -154,7 +158,7 @@ export default function App() {
       if (result === 'cancelled') return;
       savedExcelRef.current = { key, excel };
       setSavedExcelKey(key);
-      setShareNotice('');
+      setShareNotice(null);
       showToast(result === 'saved' ? `[${excel.fileName}] 파일을 저장했습니다` : '엑셀 다운로드를 시작했습니다');
     } catch {
       showToast('엑셀 파일을 저장하지 못했습니다');
@@ -177,8 +181,11 @@ export default function App() {
     try {
       const excel = await readyExcelFile();
       const result = await openMail(sheet, namePlate, excel);
-      if (result === 'text') setShareNotice(FILE_SHARE_FALLBACK_NOTICE);
-      else if (result === 'shared') setShareNotice('');
+      if (result === 'text') {
+        // 자동 첨부가 안 되는 환경: 어떤 파일을 직접 첨부해야 하는지 이름까지 보여 준다.
+        setShareNotice({ kind: 'mail', fileName: resolveMailAttachFileName(savedExcelRef.current?.excel, sheet, namePlate) });
+        showToast(MAIL_ATTACH_TOAST, 4500);
+      } else if (result === 'shared') setShareNotice(null);
     } catch {
       showToast('메일로 보내지 못했습니다');
     }
@@ -190,10 +197,10 @@ export default function App() {
       const excel = await readyExcelFile();
       const result = await shareSheet(sheet, namePlate, excel);
       if (result === 'shared') {
-        setShareNotice('');
+        setShareNotice(null);
         showToast(`${excel.fileName} 파일을 첨부해 공유 창을 열었습니다`);
       } else if (result === 'text') {
-        setShareNotice(FILE_SHARE_FALLBACK_NOTICE);
+        setShareNotice({ kind: 'share', message: FILE_SHARE_FALLBACK_NOTICE });
       } else if (result === 'copied') {
         showToast('공유를 지원하지 않아 요약을 클립보드에 복사했습니다');
       }
@@ -240,9 +247,7 @@ export default function App() {
           </p>
         )}
         {shareNotice && (
-          <p className="col-span-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[12px] leading-relaxed text-amber-800 ring-1 ring-amber-200">
-            {shareNotice}
-          </p>
+          <ShareNoticeCard notice={shareNotice} onClose={() => setShareNotice(null)} />
         )}
       </div>
     ),
