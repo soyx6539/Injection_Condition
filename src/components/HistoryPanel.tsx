@@ -37,11 +37,11 @@ export function HistoryPanel({ open, entries, onClose, onLoad, onDelete }: Props
             <p className="py-8 text-center text-[13px] text-slate-400">저장된 이력이 없습니다.</p>
           )}
           {entries.map((e) => (
-            <div key={e.id} className="flex items-center justify-between rounded-xl border border-slate-200 px-3.5 py-3">
+            <div key={e.id} className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 px-3.5 py-3">
               <div className="min-w-0">
-                <div className="truncate text-[14px] font-semibold text-slate-800">{e.mold}</div>
+                <div className="break-all text-[14px] font-semibold text-slate-800">{e.fileName || e.mold}</div>
                 <div className="text-[11px] text-slate-400">
-                  {new Date(e.savedAt).toLocaleString('ko-KR')}
+                  {new Date(e.savedAt).toLocaleString('ko-KR', { timeZone: 'Asia/Seoul' })}
                 </div>
               </div>
               <div className="flex shrink-0 gap-1.5">

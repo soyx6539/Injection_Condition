@@ -1,17 +1,19 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Settings, History, Download, Save, Mail, Share2, Camera, ClipboardCheck,
+  Settings, History, Download, Mail, Share2, Camera,
 } from 'lucide-react';
 import type { HistoryEntry, InjectionSheet, NamePlateInfo, SheetPhoto, SheetPhotoTag } from './types';
 import { createSampleSheet, emptySheet } from './sampleData';
-import { downloadCsv, openMail, shareSheet } from './exportUtils';
+import { syncTotalCT } from './cycleTime';
+import { downloadExcel, getExcelFileName, openMail, shareSheet } from './exportUtils';
 import {
-  deleteHistoryEntry, getAiKey, loadHistory, saveHistoryEntry,
+  deleteHistoryEntry, getAiKey, getAiProvider, loadHistory,
 } from './storage';
 import { SheetView } from './components/SheetView';
 import { NamePlateScanner } from './components/NamePlateScanner';
 import { SheetPhotoInput } from './components/SheetPhotoInput';
 import { applySheetPatch, type FillSummary, type SheetPatch } from './services/sheetPatch';
+import { classifySheetPhotos } from './services/sheetVision';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryPanel } from './components/HistoryPanel';
 import { TrialReportView } from './components/TrialReportView';
@@ -31,7 +33,14 @@ export default function App() {
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
+  const [savingExcel, setSavingExcel] = useState(false);
+  const [savedExcelKey, setSavedExcelKey] = useState<string | null>(null);
   const [toast, setToast] = useState('');
+  const excelKey = useMemo(() => JSON.stringify([
+    { ...sheet, savedAt: undefined, totalCTSource: undefined },
+    namePlate.modelName, namePlate.partName, namePlate.codeNo,
+  ]), [sheet, namePlate]);
+  const canSendSheet = !savingExcel && savedExcelKey === excelKey;
 
   // AI 분석이 끝나는 사이에 사용자가 셀을 고쳐도 그 값을 잃지 않도록 최신 조건표를 들고 있는다.
   const sheetRef = useRef(sheet);
@@ -52,7 +61,7 @@ export default function App() {
     setSheet((prev) => {
       const draft: InjectionSheet = JSON.parse(JSON.stringify(prev));
       fn(draft);
-      return draft;
+      return syncTotalCT(draft);
     });
   }, []);
 
@@ -61,28 +70,45 @@ export default function App() {
     showToast('샘플 사출조건표(M224-034)를 불러왔습니다');
   };
 
-  const addSheetPhotos = useCallback((files: FileList) => {
+  const addSheetPhotos = useCallback(async (files: FileList, tag?: SheetPhotoTag) => {
     const images = Array.from(files).filter((f) => f.type.startsWith('image/'));
     if (images.length === 0) {
       showToast('이미지 파일을 선택해 주세요');
       return;
     }
-    images.forEach((file) => {
+    const key = tag === undefined ? getAiKey() : '';
+    const classificationOptions = key ? { key, provider: getAiProvider() } : undefined;
+    const loaded = await Promise.all(images.map((file) => new Promise<SheetPhoto | null>((resolve) => {
       const reader = new FileReader();
       reader.onload = () => {
-        setSheetPhotos((prev) => [
-          ...prev,
-          {
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            dataUrl: String(reader.result),
-            fileName: file.name,
-            tag: '사출',
-          },
-        ]);
+        resolve({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          dataUrl: String(reader.result),
+          fileName: file.name,
+          tag: tag ?? '사출',
+          detectingTag: Boolean(classificationOptions),
+        });
       };
+      reader.onerror = reader.onabort = () => resolve(null);
       reader.readAsDataURL(file);
-    });
-    showToast(`${images.length}장의 사진을 추가했습니다`);
+    })));
+    const added = loaded.filter((photo): photo is SheetPhoto => photo !== null);
+    if (!added.length) {
+      showToast('사진 파일을 읽지 못했습니다');
+      return;
+    }
+    setSheetPhotos((prev) => [...prev, ...added]);
+    showToast(`${added.length}장의 사진을 추가했습니다`);
+    if (!classificationOptions) return;
+
+    const ids = new Set(added.map((photo) => photo.id));
+    const tags = await classifySheetPhotos(added, classificationOptions)
+      .catch(() => new Map<string, SheetPhotoTag>());
+    setSheetPhotos((prev) => prev.map((photo) => (
+      photo.detectingTag && ids.has(photo.id)
+        ? { ...photo, tag: tags.get(photo.id) ?? photo.tag, detectingTag: false }
+        : photo
+    )));
   }, [showToast]);
 
   const removeSheetPhoto = useCallback((id: string) => {
@@ -90,7 +116,11 @@ export default function App() {
   }, []);
 
   const retagSheetPhoto = useCallback((id: string, tag: SheetPhotoTag) => {
-    setSheetPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, tag } : p)));
+    setSheetPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, tag, detectingTag: false } : p)));
+  }, []);
+
+  const setHotRunnerStart = useCallback((id: string, hotRunnerStart: number) => {
+    setSheetPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, hotRunnerStart } : p)));
   }, []);
 
   /** 사진 AI가 읽은 값만 기존 조건표에 병합한다(빈 값은 기존 입력을 지우지 않음). */
@@ -109,42 +139,44 @@ export default function App() {
     return summary;
   }, [showToast]);
 
-  const handleSave = () => {
-    const next = saveHistoryEntry(sheet.basic.mold.v, sheet);
-    setHistory(next);
-    showToast(`[${sheet.basic.mold.v || '미지정'}] 이력에 저장했습니다`);
+  const saveExcelFile = async () => {
+    setSavingExcel(true);
+    try {
+      const fileName = getExcelFileName(sheet, namePlate);
+      const result = await downloadExcel(sheet, fileName);
+      if (result === 'cancelled') return;
+      setSavedExcelKey(excelKey);
+      showToast(result === 'saved' ? `[${fileName}] 파일을 저장했습니다` : '엑셀 다운로드를 시작했습니다');
+    } catch {
+      showToast('엑셀 파일을 저장하지 못했습니다');
+    } finally {
+      setSavingExcel(false);
+    }
   };
 
   const handleShare = async () => {
+    if (!canSendSheet) return;
     const result = await shareSheet(sheet);
     if (result === 'copied') showToast('공유를 지원하지 않아 요약을 클립보드에 복사했습니다');
   };
-
-  const savedMold = sheet.basic.mold.v.trim() || '금형 미지정';
 
   const actionButtons = useMemo(
     () => (
       <div className="mt-4 grid grid-cols-2 gap-2.5">
         <button
           type="button"
-          onClick={() => downloadCsv(sheet)}
-          className="flex items-center justify-center gap-2 rounded-xl bg-slate-800 py-3 text-[14px] font-semibold text-white transition-transform active:scale-[0.97]"
+          onClick={saveExcelFile}
+          disabled={savingExcel}
+          className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-slate-800 py-3 text-[14px] font-semibold text-white transition-transform active:scale-[0.97] disabled:opacity-50"
         >
           <Download size={17} />
-          엑셀(CSV) 저장
+          엑셀 저장
         </button>
         <button
           type="button"
-          onClick={handleSave}
-          className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-[14px] font-semibold text-white shadow-sm shadow-blue-600/20 transition-transform active:scale-[0.97]"
-        >
-          <Save size={17} />
-          이력 저장
-        </button>
-        <button
-          type="button"
-          onClick={openMailBind(sheet)}
-          className="flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-[14px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97]"
+          onClick={() => { if (canSendSheet) openMail(sheet); }}
+          disabled={!canSendSheet}
+          className="flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-[14px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97] disabled:opacity-50"
         >
           <Mail size={17} />
           메일로 보내기
@@ -152,14 +184,22 @@ export default function App() {
         <button
           type="button"
           onClick={handleShare}
-          className="flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-[14px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97]"
+          disabled={!canSendSheet}
+          className="flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-[14px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97] disabled:opacity-50"
         >
           <Share2 size={17} />
           폰 공유하기
         </button>
+        {!canSendSheet && (
+          <p className="col-span-2 text-center text-[12px] text-slate-500">
+            {savedExcelKey && savedExcelKey !== excelKey
+              ? '조건표 또는 명판 정보가 변경되었습니다. 공유하려면 엑셀을 다시 저장하세요.'
+              : '엑셀 저장 후 메일로 보내거나 폰으로 공유할 수 있습니다.'}
+          </p>
+        )}
       </div>
     ),
-    [sheet]
+    [sheet, namePlate, showToast, savingExcel, canSendSheet, excelKey, savedExcelKey]
   );
 
   return (
@@ -227,20 +267,11 @@ export default function App() {
                 onAdd={addSheetPhotos}
                 onRemove={removeSheetPhoto}
                 onRetag={retagSheetPhoto}
+                onSetHotRunnerStart={setHotRunnerStart}
                 onAutoFill={applyAiPatch}
                 onOpenSettings={() => setSettingsOpen(true)}
                 aiConnected={aiConnected}
               />
-            </div>
-            <div className="mb-3 flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-slate-100">
-              <div className="min-w-0">
-                <div className="text-[11px] font-medium text-slate-400">금형</div>
-                <div className="truncate text-[15px] font-bold text-slate-800">{savedMold}</div>
-              </div>
-              <div className="flex items-center gap-1 rounded-full bg-blue-50 px-3 py-1.5 text-[12px] font-medium text-blue-700">
-                <ClipboardCheck size={14} />
-                탭해서 수정
-              </div>
             </div>
             <SheetView sheet={sheet} update={updateSheet} />
             {actionButtons}
@@ -266,22 +297,19 @@ export default function App() {
         onClose={() => setHistoryOpen(false)}
         onLoad={(e) => {
           setSheet(e.sheet);
+          setNamePlate(e.namePlate ?? { modelName: '', partName: '', codeNo: '' });
           setHistoryOpen(false);
           setTab('sheet');
-          showToast(`[${e.mold}] 을 불러왔습니다`);
+          showToast(`[${e.fileName || e.mold}] 불러오기 완료`);
         }}
         onDelete={(id) => setHistory(deleteHistoryEntry(id))}
       />
 
       {toast && (
-        <div className="fixed bottom-6 left-1/2 z-50 -translate-x-1/2 rounded-full bg-slate-900/90 px-5 py-2.5 text-[13px] font-medium text-white shadow-lg backdrop-blur">
+        <div className="fixed bottom-6 left-1/2 z-50 w-max max-w-[90vw] -translate-x-1/2 break-words rounded-2xl bg-slate-900/90 px-5 py-2.5 text-[13px] font-medium text-white shadow-lg backdrop-blur">
           {toast}
         </div>
       )}
     </div>
   );
-}
-
-function openMailBind(s: InjectionSheet) {
-  return () => openMail(s);
 }

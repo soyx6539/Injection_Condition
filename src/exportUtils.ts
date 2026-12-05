@@ -1,41 +1,45 @@
-import type { InjectionSheet } from './types';
+import type { InjectionSheet, NamePlateInfo } from './types';
+import { createSheetWorkbook, XLSX_MIME } from './xlsx';
 
 function csvEscape(v: string): string {
   if (/[",\n\r]/.test(v)) return `"${v.replace(/"/g, '""')}"`;
   return v;
 }
 
-export function sheetToCsv(sheet: InjectionSheet): string {
-  const rows: string[][] = [];
-  const push = (...cells: (string | number)[]) => rows.push(cells.map(String));
+function sheetRows(sheet: InjectionSheet, measurement: (value: string) => string | number = (value) => value) {
+  const rows: (string | number)[][] = [];
+  const push = (...cells: (string | number)[]) => rows.push(cells);
 
   push('사출조건표');
   push('기본정보');
   push('금형데이터', sheet.basic.mold.v);
+  push('Total C/T(sec)', measurement((sheet.basic.totalCT ?? { v: '' }).v));
   push('수지', sheet.basic.resin.v);
-  push('사출시간(sec)', sheet.basic.injectTime.v);
+  push('Color', (sheet.basic.color ?? { v: '' }).v);
+  push('Grade', (sheet.basic.grade ?? { v: '' }).v);
+  push('사출시간(sec)', measurement(sheet.basic.injectTime.v));
   push('보압전환', sheet.basic.holdSwitch.v);
-  push('보압절환압력(bar)', sheet.basic.holdSwitchPressure.v);
-  push('냉각시간(sec)', sheet.basic.coolingTime.v);
-  push('쿠션 기준 위치(mm)', sheet.basic.cushion.v);
+  push('보압절환압력(bar)', measurement(sheet.basic.holdSwitchPressure.v));
+  push('냉각시간(sec)', measurement(sheet.basic.coolingTime.v));
+  push('쿠션 기준 위치(mm)', measurement(sheet.basic.cushion.v));
 
   push('');
   push('사출');
   push('차수', '속도(%)', '압력(bar)', '거리(mm)', '체적', '중량', '수지압력(bar)');
-  sheet.inject.forEach((r) => push(r.stage, r.speed.v, r.pressure.v, r.distance.v, r.volume.v, r.weight.v, r.resinPressure.v));
+  sheet.inject.forEach((r) => push(r.stage, ...[r.speed, r.pressure, r.distance, r.volume, r.weight, r.resinPressure].map((cell) => measurement(cell.v))));
 
   push('');
   push('보압');
   push('차수', '속도(%)', '압력(bar)', '시간(sec)', '수지압력(bar)');
-  sheet.hold.forEach((r) => push(r.stage, r.speed.v, r.pressure.v, r.time.v, r.resinPressure.v));
+  sheet.hold.forEach((r) => push(r.stage, ...[r.speed, r.pressure, r.time, r.resinPressure].map((cell) => measurement(cell.v))));
 
   push('');
   push('계량 & 강제후퇴');
-  push('강제후퇴1', sheet.metering.forceRetract1.v);
-  push('강제후퇴2', sheet.metering.forceRetract2.v);
+  push('강제후퇴1', measurement(sheet.metering.forceRetract1.v));
+  push('강제후퇴2', measurement(sheet.metering.forceRetract2.v));
   push('차수', '속도(%)', '거리(mm)', '배압(bar)', '체적', '중량');
-  sheet.metering.rows.forEach((r) => push(r.stage, r.speed.v, r.distance.v, r.backPressure.v, r.volume.v, r.weight.v));
-  push('스크류 회전수', sheet.metering.screwRpm.v);
+  sheet.metering.rows.forEach((r) => push(r.stage, ...[r.speed, r.distance, r.backPressure, r.volume, r.weight].map((cell) => measurement(cell.v))));
+  push('스크류 회전수', measurement(sheet.metering.screwRpm.v));
   push('매개변수1', sheet.metering.param1.v);
   push('매개변수2', sheet.metering.param2.v);
   push('매개변수3', sheet.metering.param3.v);
@@ -43,33 +47,93 @@ export function sheetToCsv(sheet: InjectionSheet): string {
   push('');
   push('히터 온도');
   push('구분', '사용여부', '현재온도(℃)', '설정온도(℃)', '오차(℃)');
-  sheet.heaters.forEach((h) => push(h.name, h.used.v, h.currentTemp.v, h.setTemp.v, h.deviation.v));
+  sheet.heaters.forEach((h) => push(h.name, h.used.v, ...[h.currentTemp, h.setTemp, h.deviation].map((cell) => measurement(cell.v))));
 
   push('');
   push('사출게이트');
   push('번호', '사용선택', '지연시간(sec)', '동작시간(sec)');
-  sheet.gates.forEach((g) => push(g.no, g.select.v, g.delayTime.v, g.actionTime.v));
+  sheet.gates.forEach((g) => push(g.no, g.select.v, measurement(g.delayTime.v), measurement(g.actionTime.v)));
 
   push('');
-  push('핫러너(24존)');
+  push(`핫러너(${sheet.hotRunner.length}존)`);
   push('존', '사용여부', '설정온도(℃)', '현재온도(℃)', '출력(%)', '전류(A)');
-  sheet.hotRunner.forEach((z) => push(z.no, z.used.v, z.setTemp.v, z.currentTemp.v, z.output.v, z.current.v));
+  sheet.hotRunner.forEach((z) => push(z.no, z.used.v, ...[z.setTemp, z.currentTemp, z.output, z.current].map((cell) => measurement(cell.v))));
 
-  return rows.map((r) => r.map(csvEscape).join(',')).join('\r\n');
+  return rows;
 }
 
-export function downloadCsv(sheet: InjectionSheet) {
-  const bom = '\uFEFF';
-  const blob = new Blob([bom + sheetToCsv(sheet)], { type: 'text/csv;charset=utf-8;' });
+export function sheetToCsv(sheet: InjectionSheet): string {
+  return sheetRows(sheet).map((row) => row.map((cell) => csvEscape(String(cell))).join(',')).join('\r\n');
+}
+
+function excelMeasurement(value: string): string | number {
+  const text = value.trim();
+  if (!/^[+-]?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text) || text.replace(/\D/g, '').length > 15) return value;
+  return Number(text);
+}
+
+function fileNamePart(value: string): string {
+  return value.trim().replace(/[\p{Cc}<>:"/\\|?*]/gu, '-').replace(/[. ]+$/, '');
+}
+
+export function getExcelFileName(sheet: InjectionSheet, namePlate: NamePlateInfo, date = new Date()) {
+  const dateParts = new Intl.DateTimeFormat('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    year: '2-digit',
+    month: '2-digit',
+    day: '2-digit',
+  }).formatToParts(date);
+  const { year, month, day } = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
+  const model = fileNamePart(namePlate.modelName) || '모델미지정';
+  const part = fileNamePart(namePlate.partName) || '파트미지정';
+  const code = fileNamePart(namePlate.codeNo) || fileNamePart(sheet.basic.mold.v) || '코드미지정';
+  return `(${year}${month}${day})_${model}_${part}_${code}.xlsx`;
+}
+
+type SavePickerWindow = Window & {
+  showSaveFilePicker?: (options: {
+    suggestedName: string;
+    types: { description: string; accept: Record<string, string[]> }[];
+  }) => Promise<FileSystemFileHandle>;
+};
+
+export async function downloadExcel(sheet: InjectionSheet, fileName: string): Promise<'saved' | 'downloaded' | 'cancelled'> {
+  const browser = window as SavePickerWindow;
+  let handle: FileSystemFileHandle | undefined;
+  if (browser.showSaveFilePicker) {
+    try {
+      handle = await browser.showSaveFilePicker({
+        suggestedName: fileName,
+        types: [{ description: 'Excel 통합 문서', accept: { [XLSX_MIME]: ['.xlsx'] } }],
+      });
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
+      if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error;
+    }
+  }
+
+  const blob = await createSheetWorkbook(sheetRows(sheet, excelMeasurement));
+  if (handle) {
+    const writable = await handle.createWritable();
+    try {
+      await writable.write(blob);
+      await writable.close();
+    } catch (error) {
+      await writable.abort().catch(() => undefined);
+      throw error;
+    }
+    return 'saved';
+  }
+
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
-  const mold = sheet.basic.mold.v.trim() || '사출조건';
   a.href = url;
-  a.download = `${mold}_사출조건표.csv`;
+  a.download = fileName;
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+  return 'downloaded';
 }
 
 export function buildMailSummary(sheet: InjectionSheet): string {

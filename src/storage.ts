@@ -1,4 +1,5 @@
-import type { InjectionSheet, HistoryEntry, ReportPhoto } from './types';
+import type { HistoryEntry, ReportPhoto } from './types';
+import { syncTotalCT } from './cycleTime';
 
 const HISTORY_KEY = 'inj-sheet-history-v1';
 const AI_KEY = 'inj-sheet-ai-key';
@@ -9,24 +10,28 @@ export function loadHistory(): HistoryEntry[] {
     const raw = localStorage.getItem(HISTORY_KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((entry: HistoryEntry) => {
+      const { basic } = entry.sheet;
+      return {
+        ...entry,
+        sheet: syncTotalCT({
+          ...entry.sheet,
+          basic: {
+            ...basic,
+            totalCT: basic.totalCT ?? { v: '' },
+            color: basic.color ?? { v: '' },
+            grade: basic.grade ?? { v: '' },
+            closeTime: basic.closeTime ?? { v: '' },
+            ejectTime: basic.ejectTime ?? { v: '' },
+            openTime: basic.openTime ?? { v: '' },
+          },
+        }),
+      };
+    });
   } catch {
     return [];
   }
-}
-
-export function saveHistoryEntry(mold: string, sheet: InjectionSheet): HistoryEntry[] {
-  const moldName = mold.trim() || '미지정';
-  const list = loadHistory().filter((e) => e.mold !== moldName);
-  const entry: HistoryEntry = {
-    id: `${moldName}-${Date.now()}`,
-    mold: moldName,
-    savedAt: new Date().toISOString(),
-    sheet: { ...sheet, savedAt: new Date().toISOString() },
-  };
-  const next = [entry, ...list].slice(0, 50);
-  localStorage.setItem(HISTORY_KEY, JSON.stringify(next));
-  return next;
 }
 
 export function deleteHistoryEntry(id: string): HistoryEntry[] {

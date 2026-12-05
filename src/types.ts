@@ -4,11 +4,18 @@ export interface EditableCell {
 
 export interface BasicInfo {
   mold: EditableCell;
+  totalCT: EditableCell;
   resin: EditableCell;
+  color: EditableCell;
+  grade: EditableCell;
+  closeTime: EditableCell;
   injectTime: EditableCell;
+  holdTimeOverride?: EditableCell;
   holdSwitch: EditableCell;
   holdSwitchPressure: EditableCell;
   coolingTime: EditableCell;
+  ejectTime: EditableCell;
+  openTime: EditableCell;
   cushion: EditableCell;
 }
 
@@ -75,6 +82,7 @@ export interface HotRunnerZone {
 
 export interface InjectionSheet {
   basic: BasicInfo;
+  totalCTSource?: 'auto' | 'manual' | 'photo';
   inject: InjectRow[];
   hold: HoldRow[];
   metering: MeteringSection;
@@ -87,6 +95,8 @@ export interface InjectionSheet {
 export interface HistoryEntry {
   id: string;
   mold: string;
+  fileName?: string;
+  namePlate?: NamePlateInfo;
   savedAt: string;
   sheet: InjectionSheet;
 }
@@ -129,11 +139,16 @@ export interface NamePlateInfo {
 export type SheetPhotoTag = '사출' | '계량' | '히터' | '사출게이트' | '핫러너';
 export const SHEET_PHOTO_TAGS: SheetPhotoTag[] = ['사출', '계량', '히터', '사출게이트', '핫러너'];
 
+export const HOT_RUNNER_STARTS = [1, 25, 49] as const;
+export const HOT_RUNNER_ZONES_PER_CONTROLLER = 24;
+
 export interface SheetPhoto {
   id: string;
   dataUrl: string;
   fileName: string;
   tag: SheetPhotoTag;
+  hotRunnerStart?: number;
+  detectingTag?: boolean;
 }
 
 export interface TrialReport {

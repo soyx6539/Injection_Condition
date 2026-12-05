@@ -1,16 +1,17 @@
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { Camera, CheckCircle2, Images, LoaderCircle, Settings2, Sparkles, X } from 'lucide-react';
 import type { SheetPhoto, SheetPhotoTag } from '../types';
-import { SHEET_PHOTO_TAGS } from '../types';
+import { HOT_RUNNER_STARTS, SHEET_PHOTO_TAGS } from '../types';
 import { getAiKey, getAiProvider } from '../storage';
 import { extractSheetFromPhotos } from '../services/sheetVision';
 import { describeSummary, type FillSummary, type SheetPatch } from '../services/sheetPatch';
 
 interface Props {
   photos: SheetPhoto[];
-  onAdd: (files: FileList) => void;
+  onAdd: (files: FileList, tag?: SheetPhotoTag) => void;
   onRemove: (id: string) => void;
   onRetag: (id: string, tag: SheetPhotoTag) => void;
+  onSetHotRunnerStart: (id: string, start: number) => void;
   /** AI가 읽은 값을 조건표에 병합하고, 몇 개가 채워졌는지 돌려준다 */
   onAutoFill: (patch: SheetPatch) => FillSummary;
   onOpenSettings: () => void;
@@ -18,6 +19,10 @@ interface Props {
 }
 
 const STATUS_ERROR = '분석 실패';
+const GALLERY_OPTIONS = [
+  { tag: '사출', label: '사출 조건 사진 올리기' },
+  { tag: '핫러너', label: 'HRS 관련 사진 올리기' },
+] as const;
 
 /**
  * 사출조건표 탭의 사출기·핫러너 모니터 사진 입력.
@@ -25,18 +30,23 @@ const STATUS_ERROR = '분석 실패';
  * 모아 둔 사진을 Vision AI로 읽어 조건표를 자동으로 채운다.
  */
 export function SheetPhotoInput({
-  photos, onAdd, onRemove, onRetag, onAutoFill, onOpenSettings, aiConnected,
+  photos, onAdd, onRemove, onRetag, onSetHotRunnerStart, onAutoFill, onOpenSettings, aiConnected,
 }: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  const galleryTagRef = useRef<SheetPhotoTag>('사출');
+  const galleryButtonRef = useRef<HTMLButtonElement>(null);
+  const galleryOptionsId = useId();
+  const [showGalleryOptions, setShowGalleryOptions] = useState(false);
   const [busy, setBusy] = useState(false);
   const [status, setStatus] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
   const [showKeyHint, setShowKeyHint] = useState(false);
   const [lastRun, setLastRun] = useState<{ count: number; summary: FillSummary; at: string } | null>(null);
+  const detectingTags = photos.some((photo) => photo.detectingTag);
 
   const runAi = async () => {
-    if (busy) return;
+    if (busy || detectingTags) return;
     if (photos.length === 0) {
       setStatus('사진을 먼저 추가해 주세요');
       setErrorMsg('');
@@ -79,9 +89,11 @@ export function SheetPhotoInput({
 
   const buttonLabel = busy
     ? `사진 ${photos.length}장 분석 중...`
-    : lastRun
-      ? 'AI로 조건표 다시 채우기'
-      : 'AI로 조건표 자동 채우기';
+    : detectingTags
+      ? '사진 종류 확인 중...'
+      : lastRun
+        ? '조건표 다시 채우기'
+        : '조건표 자동 채우기';
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm ring-1 ring-slate-100">
@@ -113,7 +125,7 @@ export function SheetPhotoInput({
         multiple
         className="hidden"
         onChange={(event) => {
-          if (event.target.files?.length) onAdd(event.target.files);
+          if (event.target.files?.length) onAdd(event.target.files, galleryTagRef.current);
           event.target.value = '';
         }}
       />
@@ -128,18 +140,42 @@ export function SheetPhotoInput({
           카메라 촬영
         </button>
         <button
+          ref={galleryButtonRef}
           type="button"
-          onClick={() => galleryRef.current?.click()}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-white py-2.5 text-[13px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97]"
+          aria-expanded={showGalleryOptions}
+          aria-controls={galleryOptionsId}
+          onClick={() => setShowGalleryOptions((open) => !open)}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-white px-2 py-2.5 text-center text-[13px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97]"
         >
-          <Images size={16} />
+          <Images size={16} className="shrink-0" />
           사진 여러 장 올리기
         </button>
+      </div>
+      <div id={galleryOptionsId} hidden={!showGalleryOptions}>
+        {showGalleryOptions && (
+          <div className="mt-2 grid grid-cols-2 gap-2 rounded-xl bg-slate-50 p-2">
+            {GALLERY_OPTIONS.map(({ tag, label }) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => {
+                  galleryTagRef.current = tag;
+                  setShowGalleryOptions(false);
+                  galleryButtonRef.current?.focus();
+                  galleryRef.current?.click();
+                }}
+                className="min-h-11 rounded-lg bg-white px-2 py-2 text-[13px] font-semibold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-50"
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {photos.length === 0 ? (
         <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-          사출기·핫러너 모니터 화면을 찍거나 갤러리에서 여러 장 불러와 한 세트로 모아 둡니다.
+          올리기 버튼에서 사진을 여러 장 선택할 수 있습니다.
         </p>
       ) : (
         <div className="mt-2.5 -mx-0.5 flex gap-2 overflow-x-auto pb-1">
@@ -171,8 +207,25 @@ export function SheetPhotoInput({
                   disabled={busy}
                   className="mt-1 w-full truncate rounded-full bg-blue-50 px-1 py-0.5 text-[10.5px] font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50"
                 >
-                  {p.tag}
+                  {p.detectingTag ? '구분 확인 중…' : p.tag}
                 </button>
+                {p.tag === '핫러너' && (
+                  <div role="group" aria-label={`${p.fileName} 핫러너 시작 존`} className="mt-1 grid grid-cols-3 gap-0.5">
+                    {HOT_RUNNER_STARTS.map((start) => (
+                      <button
+                        key={start}
+                        type="button"
+                        aria-pressed={(p.hotRunnerStart ?? 1) === start}
+                        title={`핫러너 ${start}존부터`}
+                        disabled={busy}
+                        onClick={() => onSetHotRunnerStart(p.id, start)}
+                        className="rounded-full bg-slate-100 py-1 text-[10px] font-semibold text-slate-600 hover:bg-blue-100 aria-pressed:bg-blue-600 aria-pressed:text-white disabled:opacity-50"
+                      >
+                        {start}~
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             );
           })}
@@ -183,7 +236,7 @@ export function SheetPhotoInput({
       <button
         type="button"
         onClick={runAi}
-        disabled={busy}
+        disabled={busy || detectingTags}
         className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-[13.5px] font-semibold text-white shadow-sm shadow-blue-600/25 transition-transform active:scale-[0.98] disabled:cursor-wait disabled:from-indigo-400 disabled:to-blue-400"
       >
         {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />}

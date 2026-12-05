@@ -1,11 +1,13 @@
-import type { EditableCell, InjectionSheet } from '../types';
+import type { BasicInfo, EditableCell, InjectionSheet } from '../types';
+import { HOT_RUNNER_STARTS, HOT_RUNNER_ZONES_PER_CONTROLLER } from '../types';
+import { syncTotalCT } from '../cycleTime';
 
 /**
  * AI가 사진에서 읽어 온 값만 담은 부분 패치.
  * 값이 없는 항목은 아예 키를 만들지 않으므로, 병합할 때 기존 입력값을 지우지 않는다.
  */
 export interface SheetPatch {
-  basic?: Record<string, string>;
+  basic?: Partial<Record<keyof BasicInfo, string>>;
   inject?: Record<string, Record<string, string>>;
   hold?: Record<string, Record<string, string>>;
   metering?: {
@@ -40,8 +42,9 @@ export const EMPTY_SUMMARY: FillSummary = { total: 0, changed: 0, sections: [] }
 
 export const HEATER_NAMES = ['장노즐', '노즐', '히터1', '히터2', '히터3', '히터4', '유온', '호퍼입구'];
 
-const BASIC_KEYS = [
-  'mold', 'resin', 'injectTime', 'holdSwitch', 'holdSwitchPressure', 'coolingTime', 'cushion',
+export const BASIC_KEYS = [
+  'mold', 'totalCT', 'resin', 'color', 'grade', 'closeTime', 'injectTime', 'holdSwitch', 'holdSwitchPressure',
+  'coolingTime', 'ejectTime', 'openTime', 'cushion',
 ] as const;
 const INJECT_FIELDS = ['speed', 'pressure', 'distance', 'volume', 'weight', 'resinPressure'] as const;
 const HOLD_FIELDS = ['speed', 'pressure', 'time', 'resinPressure'] as const;
@@ -66,10 +69,6 @@ const gateKey = (no: string) => {
   const digits = no.replace(/[^0-9]/g, '');
   return digits ? `${Number(digits)}번` : no;
 };
-const zoneKey = (no: string) => {
-  const digits = no.replace(/[^0-9]/g, '');
-  return digits ? digits.padStart(3, '0') : no;
-};
 
 /**
  * 사진에서 읽은 값(patch)을 현재 조건표에 병합한다.
@@ -85,7 +84,7 @@ export function applySheetPatch(
   let changed = 0;
 
   const put = (cell: EditableCell, value: string | undefined, section: string) => {
-    if (!value) return;
+    if (!value?.trim()) return;
     total += 1;
     counts[section] = (counts[section] || 0) + 1;
     if (cell.v !== value) {
@@ -96,8 +95,9 @@ export function applySheetPatch(
 
   if (patch.basic) {
     for (const key of BASIC_KEYS) {
-      put(draft.basic[key], patch.basic[key], 'basic');
+      put(draft.basic[key] ??= { v: '' }, patch.basic[key], 'basic');
     }
+    if (patch.basic.totalCT?.trim()) draft.totalCTSource = 'photo';
   }
 
   if (patch.inject) {
@@ -145,8 +145,29 @@ export function applySheetPatch(
   }
 
   if (patch.hotRunner) {
+    const rows = new Map<number, Record<string, string>>();
+    const maxZone = HOT_RUNNER_STARTS[2] + HOT_RUNNER_ZONES_PER_CONTROLLER - 1;
+    for (const [key, values] of Object.entries(patch.hotRunner)) {
+      const zone = Number(key);
+      if (!Number.isInteger(zone) || zone < 1 || zone > maxZone) continue;
+      if (HR_FIELDS.some((field) => values[field]?.trim())) rows.set(zone, values);
+    }
+
+    const lastZone = Math.max(draft.hotRunner.length, ...rows.keys());
+    const zoneCount = Math.ceil(lastZone / HOT_RUNNER_ZONES_PER_CONTROLLER) * HOT_RUNNER_ZONES_PER_CONTROLLER;
+    for (let zone = draft.hotRunner.length + 1; zone <= zoneCount; zone++) {
+      draft.hotRunner.push({
+        no: String(zone).padStart(3, '0'),
+        used: { v: '' },
+        setTemp: { v: '' },
+        currentTemp: { v: '' },
+        output: { v: '' },
+        current: { v: '' },
+      });
+    }
+
     for (const zone of draft.hotRunner) {
-      const values = patch.hotRunner[zoneKey(zone.no)] || patch.hotRunner[zone.no];
+      const values = rows.get(Number(zone.no));
       if (!values) continue;
       for (const field of HR_FIELDS) put(zone[field], values[field], 'hotRunner');
     }
@@ -156,7 +177,7 @@ export function applySheetPatch(
     .filter((key) => (counts[key] || 0) > 0)
     .map((key) => ({ key, label: SECTION_LABELS[key], count: counts[key] }));
 
-  return { sheet: draft, summary: { total, changed, sections } };
+  return { sheet: syncTotalCT(draft), summary: { total, changed, sections } };
 }
 
 export function describeSummary(summary: FillSummary): string {

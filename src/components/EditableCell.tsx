@@ -3,11 +3,12 @@ import { useState } from 'react';
 interface EditableCellProps {
   value: string;
   onChange: (v: string) => void;
+  formatDisplay?: (value: string) => string;
   align?: 'left' | 'center' | 'right';
   width?: string;
 }
 
-export function EditableCellText({ value, onChange, align = 'center', width = 'w-full' }: EditableCellProps) {
+export function EditableCellText({ value, onChange, formatDisplay, align = 'center', width = 'w-full' }: EditableCellProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
 
@@ -37,6 +38,7 @@ export function EditableCellText({ value, onChange, align = 'center', width = 'w
     );
   }
 
+  const displayValue = formatDisplay?.(value) ?? value;
   return (
     <button
       type="button"
@@ -47,15 +49,12 @@ export function EditableCellText({ value, onChange, align = 'center', width = 'w
       className={`min-w-0 truncate rounded-md px-1.5 py-1 text-[12px] text-slate-800 transition-colors hover:bg-blue-50 active:bg-blue-100 ${width}`}
       title="탭해서 수정"
     >
-      {value || <span className="text-slate-300">—</span>}
+      {displayValue || <span className="text-slate-300">—</span>}
     </button>
   );
 }
 
-interface RowCellProps {
-  value: string;
-  onChange: (v: string) => void;
-}
+type RowCellProps = Pick<EditableCellProps, 'value' | 'onChange'>;
 
 export function RowCell({ value, onChange }: RowCellProps) {
   return (

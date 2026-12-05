@@ -1,4 +1,5 @@
 import type { InjectionSheet } from './types';
+import { syncTotalCT } from './cycleTime';
 
 export const c = (v: string | number | undefined) => ({ v: v == null ? '' : String(v) });
 
@@ -92,14 +93,20 @@ export function createSampleSheet(): InjectionSheet {
     };
   });
 
-  return {
+  return syncTotalCT({
     basic: {
       mold: c('M224-034'),
+      totalCT: c(''),
       resin: c('ABS'),
+      color: c(''),
+      grade: c(''),
+      closeTime: c(''),
       injectTime: c('5.00'),
       holdSwitch: c('위치'),
       holdSwitchPressure: c('50.0'),
       coolingTime: c('40.00'),
+      ejectTime: c(''),
+      openTime: c(''),
       cushion: c('10.8'),
     },
     inject,
@@ -116,7 +123,7 @@ export function createSampleSheet(): InjectionSheet {
     heaters,
     gates,
     hotRunner,
-  };
+  });
 }
 
 export function emptySheet(): InjectionSheet {
@@ -124,11 +131,17 @@ export function emptySheet(): InjectionSheet {
   const blank = (o: { v: string }) => ({ v: '' });
   s.basic = {
     mold: blank(s.basic.mold),
+    totalCT: blank(s.basic.totalCT),
     resin: blank(s.basic.resin),
+    color: blank(s.basic.color),
+    grade: blank(s.basic.grade),
+    closeTime: blank(s.basic.closeTime),
     injectTime: blank(s.basic.injectTime),
     holdSwitch: blank(s.basic.holdSwitch),
     holdSwitchPressure: blank(s.basic.holdSwitchPressure),
     coolingTime: blank(s.basic.coolingTime),
+    ejectTime: blank(s.basic.ejectTime),
+    openTime: blank(s.basic.openTime),
     cushion: blank(s.basic.cushion),
   };
   s.inject = s.inject.map((r) => ({
@@ -184,5 +197,5 @@ export function emptySheet(): InjectionSheet {
     output: blank(z.output),
     current: blank(z.current),
   }));
-  return s;
+  return syncTotalCT(s);
 }
