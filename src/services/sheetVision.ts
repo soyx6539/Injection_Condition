@@ -10,10 +10,15 @@ import type { SheetPatch } from './sheetPatch';
  *   사진 상단 제목을 보고 모델이 판단하도록 프롬프트에 적어 둔다.
  */
 
-const GEMINI_MODEL = 'gemini-2.0-flash';
+// gemini-flash-latest 는 Gemini API가 관리하는 별칭으로, 항상 최신 Flash 모델을 가리킨다.
+// (예전에 쓰던 gemini-2.0-flash 는 종료되어 404가 났다.)
+const GEMINI_MODEL = 'gemini-flash-latest';
 const OPENAI_MODEL = 'gpt-4o-mini';
 const MAX_IMAGE_EDGE = 1600;
 const REQUEST_TIMEOUT_MS = 120_000;
+// 최신 Flash 모델은 기본으로 생각(thinking)을 하며, 그 토큰도 출력 한도에 포함된다.
+// 사진 여러 장의 JSON을 잘라먹지 않도록 넉넉히 둔다.
+const GEMINI_MAX_OUTPUT_TOKENS = 24_576;
 
 const PROMPT = `너는 한국어 사출성형기(HMI)와 핫러너 온도조절기 화면 사진을 읽어 사출조건표를 정리하는 현장 기술자다.
 첨부된 사진들은 같은 금형의 사출기 화면과 핫러너 컨트롤러 화면을 찍은 것이다.
@@ -448,9 +453,9 @@ async function preparePhoto(photo: SheetPhoto, index: number, withTag: boolean):
 
 function friendlyHttpError(status: number): string {
   if (status === 400 || status === 401 || status === 403) {
-    return 'AI 키가 올바르지 않거나 권한이 없습니다. 설정에서 키를 확인해 주세요';
+    return `AI 키가 올바르지 않거나 권한이 없습니다 (${status}). 설정에서 키를 확인해 주세요`;
   }
-  if (status === 404) return '선택한 AI 모델을 사용할 수 없습니다. 설정에서 다른 제공업체를 골라 주세요';
+  if (status === 404) return `AI 모델을 찾을 수 없습니다 (${status}). 잠시 뒤 다시 시도하거나 설정에서 다른 AI 제공업체로 바꿔 보세요`;
   if (status === 413) return '사진 용량이 너무 큽니다. 사진 수를 줄여 다시 시도해 주세요';
   if (status === 429) return 'AI 사용량 한도를 넘었습니다. 잠시 뒤 다시 시도해 주세요';
   if (status >= 500) return 'AI 서버가 응답하지 않습니다. 잠시 뒤 다시 시도해 주세요';
@@ -475,8 +480,7 @@ async function callGemini(photos: PreparedPhoto[], key: string): Promise<string>
           contents: [{ role: 'user', parts }],
           generationConfig: {
             responseMimeType: 'application/json',
-            temperature: 0.1,
-            maxOutputTokens: 8192,
+            maxOutputTokens: GEMINI_MAX_OUTPUT_TOKENS,
           },
         }),
         signal: controller.signal,
@@ -491,8 +495,14 @@ async function callGemini(photos: PreparedPhoto[], key: string): Promise<string>
     if (payload.promptFeedback?.blockReason) {
       throw new Error('사진이 AI 안전 정책에 걸려 분석하지 못했습니다. 다른 사진으로 시도해 주세요');
     }
-    const text = (payload.candidates?.[0]?.content?.parts || []).map((part) => part.text || '').join('');
-    if (!text.trim()) throw new Error('AI가 사진에서 조건값을 읽지 못했습니다. 화면이 선명한지 확인해 주세요');
+    const candidate = payload.candidates?.[0];
+    const text = (candidate?.content?.parts || []).map((part) => part.text || '').join('');
+    if (!text.trim()) {
+      if (candidate?.finishReason === 'MAX_TOKENS') {
+        throw new Error('AI 응답이 길이 제한에 걸렸습니다. 사진 수를 줄여 다시 시도해 주세요');
+      }
+      throw new Error('AI가 사진에서 조건값을 읽지 못했습니다. 화면이 선명한지 확인해 주세요');
+    }
     return text;
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') {

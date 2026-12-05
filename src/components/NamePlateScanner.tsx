@@ -39,10 +39,21 @@ function normalizeResult(result: AiResponse): NamePlateInfo {
   };
 }
 
+function plateErrorMessage(provider: 'Gemini' | 'OpenAI', status: number): string {
+  if (status === 400 || status === 401 || status === 403) {
+    return `${provider} 키가 올바르지 않거나 권한이 없습니다 (${status}). 설정에서 키를 확인해 주세요`;
+  }
+  if (status === 404) return `${provider} 인식 모델을 찾을 수 없습니다 (${status}). 잠시 뒤 다시 시도해 주세요`;
+  if (status === 413) return `사진 용량이 너무 큽니다 (${status}). 사진을 다시 찍어 주세요`;
+  if (status === 429) return `${provider} 사용량 한도를 넘었습니다 (${status}). 잠시 뒤 다시 시도해 주세요`;
+  if (status >= 500) return `${provider} 서버가 응답하지 않습니다 (${status}). 잠시 뒤 다시 시도해 주세요`;
+  return `${provider} 인식 요청에 실패했습니다 (${status})`;
+}
+
 async function recognizeWithGemini(dataUrl: string, mimeType: string, key: string): Promise<NamePlateInfo> {
   const base64 = dataUrl.split(',')[1] || '';
   const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`,
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-latest:generateContent?key=${encodeURIComponent(key)}`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -59,7 +70,7 @@ async function recognizeWithGemini(dataUrl: string, mimeType: string, key: strin
       }),
     }
   );
-  if (!response.ok) throw new Error('Gemini 인식 요청에 실패했습니다');
+  if (!response.ok) throw new Error(plateErrorMessage('Gemini', response.status));
   const data: unknown = await response.json();
   const text = (((data as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }).candidates?.[0]?.content?.parts) || [])
     .map((part) => part.text || '')
@@ -89,7 +100,7 @@ async function recognizeWithOpenAi(dataUrl: string, key: string): Promise<NamePl
       }],
     }),
   });
-  if (!response.ok) throw new Error('OpenAI 인식 요청에 실패했습니다');
+  if (!response.ok) throw new Error(plateErrorMessage('OpenAI', response.status));
   const data: unknown = await response.json();
   const text = (data as { choices?: Array<{ message?: { content?: string } }> }).choices?.[0]?.message?.content || '';
   return normalizeResult(parseJsonText(text));
@@ -134,7 +145,10 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
       } catch (error) {
         console.error(error);
         setStatus('인식 실패');
-        showToast('name plate를 읽지 못했습니다. 사진을 다시 찍거나 불러와 주세요');
+        const detail = error instanceof Error && error.message
+          ? error.message
+          : 'name plate를 읽지 못했습니다. 사진을 다시 찍거나 불러와 주세요';
+        showToast(detail);
       } finally {
         setBusy(false);
       }
