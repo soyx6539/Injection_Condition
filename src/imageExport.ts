@@ -1,4 +1,4 @@
-import { toPng } from 'html-to-image';
+import html2canvas from 'html2canvas';
 import { saveFileWithPicker, type SaveOutcome } from './exportUtils';
 
 export interface CaptureOptions {
@@ -29,10 +29,20 @@ function waitForImages(node: HTMLElement) {
   );
 }
 
+function canvasToBlob(canvas: HTMLCanvasElement): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    canvas.toBlob((blob) => {
+      if (blob) resolve(blob);
+      else reject(new Error('이미지를 만들지 못했습니다'));
+    }, 'image/png');
+  });
+}
+
 /**
  * 조건표 화면을 그대로 PNG로 찍는다.
- * - 캡처하는 동안만 폭을 고정하고(가로 스크롤로 잘리지 않게) `.capture-mode`를 붙인다.
- * - 이미지·레이아웃이 다 그려진 뒤 찍고, 실패하면 폰트 인라인을 건너뛰고 한 번 더 시도한다.
+ * - 캡처하는 동안만 폭을 고정하고(가로 스크롤로 잘리지 않게) `.capture-mode`를 붙였다가 되돌린다.
+ * - 화면에 그려진 글꼴·줄바꿈 그대로 캔버스에 다시 그리므로(html2canvas) 글자가 다시 흐르지 않는다.
+ * - 기기 성능·캔버스 한도를 넘지 않도록 배율을 2x에서 자동으로 낮춘다.
  */
 export async function captureSheetPng(node: HTMLElement, options: CaptureOptions = {}): Promise<Blob> {
   const width = options.width ?? 460;
@@ -47,20 +57,22 @@ export async function captureSheetPng(node: HTMLElement, options: CaptureOptions
   try {
     await nextPaint();
     await waitForImages(node);
-    // 확장된 섹션·고정 폭이 반영된 높이를 기준으로 배율을 정한다.
     const height = Math.max(node.scrollHeight, 1);
-    const pixelRatio = Math.max(1, Math.min(2, MAX_CANVAS_EDGE / height));
+    const scale = Math.max(1, Math.min(2, MAX_CANVAS_EDGE / height));
 
-    let dataUrl: string;
-    try {
-      dataUrl = await toPng(node, { pixelRatio, backgroundColor, cacheBust: false });
-    } catch (error) {
-      console.warn('이미지 캡처 재시도(폰트 포함 생략)', error);
-      dataUrl = await toPng(node, { pixelRatio: 1, backgroundColor, cacheBust: false, skipFonts: true });
-    }
+    const canvas = await html2canvas(node, {
+      backgroundColor,
+      scale,
+      useCORS: true,
+      logging: false,
+      width: node.offsetWidth,
+      height,
+      windowWidth: node.offsetWidth,
+      scrollX: 0,
+      scrollY: -window.scrollY,
+    });
 
-    const response = await fetch(dataUrl);
-    return await response.blob();
+    return await canvasToBlob(canvas);
   } finally {
     node.style.width = previousWidth;
     node.style.maxWidth = previousMaxWidth;
