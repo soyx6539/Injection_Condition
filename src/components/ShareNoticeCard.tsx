@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { MAIL_ATTACH_NOTICE_TITLE } from '../exportUtils';
 
@@ -16,8 +17,16 @@ type Props = {
  * 놓치지 않도록 눈에 띄게 보여 주는 앰버색 카드.
  */
 export function ShareNoticeCard({ notice, onClose }: Props) {
+  const cardRef = useRef<HTMLDivElement>(null);
+
+  // 화면 아래쪽에 생기는 안내라, 나타날 때 놓치지 않도록 조금만 스크롤해 보여 준다.
+  useEffect(() => {
+    cardRef.current?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+  }, []);
+
   return (
     <div
+      ref={cardRef}
       role="status"
       aria-live="polite"
       className="relative col-span-2 rounded-xl border-l-4 border-amber-500 bg-amber-50 px-3.5 py-3 pr-10 text-left ring-1 ring-amber-300"

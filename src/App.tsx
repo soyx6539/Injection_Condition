@@ -212,6 +212,9 @@ export default function App() {
   const actionButtons = useMemo(
     () => (
       <div className="mt-4 grid grid-cols-2 gap-2.5">
+        {shareNotice && (
+          <ShareNoticeCard notice={shareNotice} onClose={() => setShareNotice(null)} />
+        )}
         <button
           type="button"
           onClick={saveExcelFile}
@@ -245,9 +248,6 @@ export default function App() {
               ? '조건표 또는 명판 정보가 변경되었습니다. 공유하려면 엑셀을 다시 저장하세요.'
               : '엑셀 저장 후 메일로 보내거나 폰으로 공유할 수 있습니다.'}
           </p>
-        )}
-        {shareNotice && (
-          <ShareNoticeCard notice={shareNotice} onClose={() => setShareNotice(null)} />
         )}
       </div>
     ),
