@@ -2,23 +2,21 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Settings, History, Download, Save, Mail, Share2, Camera, ClipboardCheck,
 } from 'lucide-react';
-import type { HistoryEntry, InjectionSheet, PhotoItem, PhotoTag } from './types';
+import type { HistoryEntry, InjectionSheet } from './types';
 import { createSampleSheet, emptySheet } from './sampleData';
 import { downloadCsv, openMail, shareSheet } from './exportUtils';
 import {
   deleteHistoryEntry, getAiKey, loadHistory, saveHistoryEntry,
 } from './storage';
-import { PhotoInput } from './components/PhotoInput';
 import { SheetView } from './components/SheetView';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryPanel } from './components/HistoryPanel';
 import { TrialReportView } from './components/TrialReportView';
 
-export type Tab = 'photo' | 'sheet' | 'report';
+export type Tab = 'sheet' | 'report';
 
 export default function App() {
-  const [tab, setTab] = useState<Tab>('photo');
-  const [photos, setPhotos] = useState<PhotoItem[]>([]);
+  const [tab, setTab] = useState<Tab>('sheet');
   const [sheet, setSheet] = useState<InjectionSheet>(() => emptySheet());
   const [aiConnected, setAiConnected] = useState(() => Boolean(getAiKey()));
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
@@ -35,27 +33,6 @@ export default function App() {
     document.documentElement.classList.add('app-bg');
   }, []);
 
-  const addFiles = (files: FileList) => {
-    const items: PhotoItem[] = [];
-    Array.from(files).forEach((f) => {
-      if (!f.type.startsWith('image/')) return;
-      const reader = new FileReader();
-      reader.onload = () => {
-        setPhotos((prev) => [
-          ...prev,
-          {
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            dataUrl: String(reader.result),
-            tag: '사출',
-            fileName: f.name,
-          },
-        ]);
-      };
-      reader.readAsDataURL(f);
-    });
-    if (items.length === 0 && files.length > 0) showToast('사진을 추가합니다...');
-  };
-
   const updateSheet = useCallback((fn: (draft: InjectionSheet) => void) => {
     setSheet((prev) => {
       const draft: InjectionSheet = JSON.parse(JSON.stringify(prev));
@@ -66,7 +43,6 @@ export default function App() {
 
   const loadSample = () => {
     setSheet(createSampleSheet());
-    setTab('sheet');
     showToast('샘플 사출조건표(M224-034)를 불러왔습니다');
   };
 
@@ -158,7 +134,6 @@ export default function App() {
         <div className="mx-auto flex max-w-lg gap-1 px-4 pb-3">
           {(
             [
-              ['photo', '사진 입력'],
               ['sheet', '사출조건표'],
               ['report', '시사출 보고서'],
             ] as Array<[Tab, string]>
@@ -167,7 +142,7 @@ export default function App() {
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`flex-1 whitespace-nowrap rounded-xl py-2.5 text-[13px] font-semibold transition-colors sm:text-[14px] ${
+              className={`flex-1 whitespace-nowrap rounded-xl py-2.5 text-[14px] font-semibold transition-colors ${
                 tab === key ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
               }`}
             >
@@ -178,19 +153,16 @@ export default function App() {
       </header>
 
       <main className="mx-auto max-w-lg px-4 py-4 pb-24">
-        {tab === 'photo' ? (
-          <PhotoInput
-            photos={photos}
-            onAdd={addFiles}
-            onRemove={(id) => setPhotos((prev) => prev.filter((p) => p.id !== id))}
-            onRetag={(id, tag: PhotoTag) =>
-              setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, tag } : p)))
-            }
-            onSample={loadSample}
-            aiConnected={aiConnected}
-          />
-        ) : tab === 'sheet' ? (
+        {tab === 'sheet' ? (
           <>
+            <button
+              type="button"
+              onClick={loadSample}
+              className="mb-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-blue-300 bg-blue-50 py-3 text-[14px] font-semibold text-blue-700 transition-colors hover:bg-blue-100"
+            >
+              <Camera size={17} />
+              샘플(M224-034) 불러와 테스트하기
+            </button>
             <div className="mb-3 flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-slate-100">
               <div className="min-w-0">
                 <div className="text-[11px] font-medium text-slate-400">금형</div>

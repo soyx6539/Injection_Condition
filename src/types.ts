@@ -1,12 +1,3 @@
-export type PhotoTag = '사출' | '계량' | '히터' | '사출게이트' | '핫러너';
-
-export interface PhotoItem {
-  id: string;
-  dataUrl: string;
-  tag: PhotoTag;
-  fileName: string;
-}
-
 export interface EditableCell {
   v: string;
 }
