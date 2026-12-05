@@ -22,7 +22,6 @@ function severityBadgeClass(s: ReportPhoto['severity']): string {
 export function TrialReportView({ sheet, showToast }: Props) {
   const [tryStage, setTryStage] = useState<TryStage>('T1');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [author, setAuthor] = useState('');
   const [photos, setPhotos] = useState<ReportPhoto[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<TrialHistoryEntry[]>(() => loadReportHistory());
@@ -32,7 +31,7 @@ export function TrialReportView({ sheet, showToast }: Props) {
   const aiConnected = Boolean(getAiKey());
 
   const conditionSummary = useMemo(() => buildConditionSummary(sheet), [sheet]);
-  const report = { mold, resin, tryStage, date, author, photos };
+  const report = { mold, resin, tryStage, date, photos };
 
   const addFiles = (files: FileList) => {
     Array.from(files).forEach((f) => {
@@ -85,7 +84,7 @@ export function TrialReportView({ sheet, showToast }: Props) {
   };
 
   const handleSave = () => {
-    const payload = { tryStage, date, author, photos };
+    const payload = { tryStage, date, photos };
     const next = saveReportHistory(payload, mold, tryStage);
     setHistory(next);
     showToast(`[${mold}] ${tryStage} 보고서를 저장했습니다`);
@@ -162,21 +161,9 @@ export function TrialReportView({ sheet, showToast }: Props) {
               className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none"
             />
           </div>
-          <div className="col-span-2 rounded-xl bg-slate-50 px-3 py-2 print:hidden">
-            <div className="text-[11px] font-medium text-slate-500">작성자</div>
-            <input
-              type="text"
-              value={author}
-              onChange={(e) => setAuthor(e.target.value)}
-              placeholder="작성자 이름"
-              className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-            />
-          </div>
           <div className="col-span-2 hidden rounded-xl bg-slate-50 px-3 py-2 print:block">
-            <div className="text-[11px] font-medium text-slate-500">작성일 / 작성자</div>
-            <div className="text-[13px] font-semibold text-slate-800">
-              {date || '—'} / {author || '—'}
-            </div>
+            <div className="text-[11px] font-medium text-slate-500">작성일</div>
+            <div className="text-[13px] font-semibold text-slate-800">{date || '—'}</div>
           </div>
         </div>
 
@@ -257,7 +244,6 @@ export function TrialReportView({ sheet, showToast }: Props) {
           if (stored) {
             setTryStage((TRY_STAGES as string[]).includes(stored.tryStage) ? (stored.tryStage as TryStage) : 'T1');
             setDate(stored.date || new Date().toISOString().slice(0, 10));
-            setAuthor(stored.author || '');
             setPhotos(stored.photos || []);
             showToast(`${e.mold} (${e.tryStage}) 보고서를 불러왔습니다`);
           } else {

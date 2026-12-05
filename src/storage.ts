@@ -66,7 +66,6 @@ export interface TrialHistoryEntry {
 export interface StoredTrialReport {
   tryStage: string;
   date: string;
-  author: string;
   photos: ReportPhoto[];
 }
 

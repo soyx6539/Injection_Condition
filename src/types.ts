@@ -132,7 +132,6 @@ export interface TrialReport {
   resin: string;
   tryStage: TryStage;
   date: string;
-  author: string;
   photos: ReportPhoto[];
   savedAt?: string;
 }

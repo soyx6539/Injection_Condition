@@ -48,7 +48,7 @@ function defectLabel(p: ReportPhoto): string {
 export function buildReportText(report: TrialReport, sheet: InjectionSheet): string {
   const L: string[] = [];
   L.push(`[시사출 보고서] ${report.mold || '금형 미지정'} (${report.tryStage})`);
-  L.push(`작성일: ${report.date || '—'} / 작성자: ${report.author || '—'}`);
+  L.push(`작성일: ${report.date || '—'}`);
   L.push(`수지: ${report.resin || '—'}`);
   L.push('');
   L.push('■ 핵심 사출조건');
