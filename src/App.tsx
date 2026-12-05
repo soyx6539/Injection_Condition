@@ -155,14 +155,6 @@ export default function App() {
       <main className="mx-auto max-w-lg px-4 py-4 pb-24">
         {tab === 'sheet' ? (
           <>
-            <button
-              type="button"
-              onClick={loadSample}
-              className="mb-3 flex w-full items-center justify-center gap-2 rounded-2xl border border-blue-300 bg-blue-50 py-3 text-[14px] font-semibold text-blue-700 transition-colors hover:bg-blue-100"
-            >
-              <Camera size={17} />
-              샘플(M224-034) 불러와 테스트하기
-            </button>
             <div className="mb-3 flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-slate-100">
               <div className="min-w-0">
                 <div className="text-[11px] font-medium text-slate-400">금형</div>
