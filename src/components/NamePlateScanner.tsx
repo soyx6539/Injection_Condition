@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Camera, CheckCircle2, Images, LoaderCircle, ScanLine } from 'lucide-react';
+import { Camera, CheckCircle2, Images, LoaderCircle, Pencil, RotateCcw, ScanLine, X } from 'lucide-react';
 import type { NamePlateInfo } from '../types';
 import { getAiKey, getAiProvider } from '../storage';
 import { MAX_IMAGE_EDGE, resizeDataUrl } from '../services/sheetVision';
@@ -143,6 +143,11 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState('');
   const [status, setStatus] = useState('');
+  // 인식된 값이 있으면 결과 카드만 보여 주고, 재촬영을 누른 동안만 촬영/업로드 버튼을 다시 연다.
+  const [retake, setRetake] = useState(false);
+
+  const recognized = Boolean(value.modelName || value.partName || value.codeNo);
+  const showUploader = !recognized || retake;
 
   const handleFile = (file: File) => {
     if (!file.type.startsWith('image/')) {
@@ -177,6 +182,7 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
         };
         onChange(merged);
         setStatus('인식 완료');
+        setRetake(false);
         showToast('name plate 정보를 자동 입력했습니다');
       } catch (error) {
         console.error(error);
@@ -193,67 +199,156 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
   };
 
   return (
-    <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5">
-      {/* 카메라 촬영: capture="environment"로 후면 카메라를 바로 연다 */}
-      <input
-        ref={cameraRef}
-        type="file"
-        accept="image/*"
-        capture="environment"
-        className="hidden"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) handleFile(file);
-          event.target.value = '';
-        }}
-      />
-      {/* 사진 업로드: capture 속성이 없어 갤러리/파일 선택창이 열린다 */}
-      <input
-        ref={uploadRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (file) handleFile(file);
-          event.target.value = '';
-        }}
-      />
-      <div className="grid grid-cols-2 gap-2">
-        <button
-          type="button"
-          onClick={() => cameraRef.current?.click()}
-          disabled={busy}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-3 text-[13.5px] font-semibold text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700 disabled:cursor-wait disabled:bg-blue-400"
-        >
-          {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Camera size={17} />}
-          {busy ? '인식 중...' : 'name plate 촬영'}
-        </button>
-        <button
-          type="button"
-          onClick={() => uploadRef.current?.click()}
-          disabled={busy}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-white py-3 text-[13.5px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-colors hover:bg-blue-50 disabled:cursor-wait disabled:text-blue-400"
-        >
-          {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Images size={17} />}
-          사진 업로드
-        </button>
-      </div>
-      <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-blue-700">
-        <span className="flex items-center gap-1">
-          <ScanLine size={13} className="shrink-0" />
-          명판에서 모델명·품명·Code-No. 자동 입력
-        </span>
-        {status && (
-          <span className="flex shrink-0 items-center gap-1 font-semibold">
-            {status === '인식 완료' && <CheckCircle2 size={13} />}
-            {status}
-          </span>
-        )}
-      </div>
-      {preview && (
-        <img src={preview} alt="name plate 미리보기" className="mt-2.5 h-20 w-full rounded-lg object-contain bg-white" />
+    <div className={showUploader ? 'rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5' : 'rounded-2xl border border-emerald-200 bg-white p-3.5 shadow-sm ring-1 ring-emerald-50'}>
+      {!showUploader && (
+        <>
+          <div className="mb-1 flex items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700">
+              <CheckCircle2 size={14} />
+              명판 인식 완료
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setRetake(true);
+                setPreview('');
+                setStatus('');
+              }}
+              className="flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+            >
+              <RotateCcw size={12} />
+              재촬영
+            </button>
+          </div>
+          <div className="divide-y divide-slate-100">
+            <PlateRow
+              label="모델명"
+              value={value.modelName}
+              placeholder="모델명"
+              onChange={(text) => onChange({ ...value, modelName: text })}
+            />
+            <PlateRow
+              label="품명"
+              value={value.partName}
+              placeholder="품명"
+              onChange={(text) => onChange({ ...value, partName: text })}
+            />
+            <PlateRow
+              label="Code-No."
+              value={value.codeNo}
+              placeholder="Code-No."
+              onChange={(text) => onChange({ ...value, codeNo: text })}
+            />
+          </div>
+          <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-400">
+            <Pencil size={11} className="shrink-0" />
+            값이 다르면 탭해서 수정할 수 있습니다
+          </p>
+        </>
+      )}
+
+      {showUploader && (
+        <>
+          {retake && (
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <span className="text-[11.5px] font-medium text-blue-700">명판을 다시 찍어 주세요</span>
+              <button
+                type="button"
+                onClick={() => setRetake(false)}
+                className="flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-medium text-slate-500 transition-colors hover:bg-white hover:text-slate-700"
+              >
+                <X size={12} />
+                취소
+              </button>
+            </div>
+          )}
+          {/* 카메라 촬영: capture="environment"로 후면 카메라를 바로 연다 */}
+          <input
+            ref={cameraRef}
+            type="file"
+            accept="image/*"
+            capture="environment"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) handleFile(file);
+              event.target.value = '';
+            }}
+          />
+          {/* 사진 업로드: capture 속성이 없어 갤러리/파일 선택창이 열린다 */}
+          <input
+            ref={uploadRef}
+            type="file"
+            accept="image/*"
+            className="hidden"
+            onChange={(event) => {
+              const file = event.target.files?.[0];
+              if (file) handleFile(file);
+              event.target.value = '';
+            }}
+          />
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => cameraRef.current?.click()}
+              disabled={busy}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-3 text-[13.5px] font-semibold text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700 disabled:cursor-wait disabled:bg-blue-400"
+            >
+              {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Camera size={17} />}
+              {busy ? '인식 중...' : 'name plate 촬영'}
+            </button>
+            <button
+              type="button"
+              onClick={() => uploadRef.current?.click()}
+              disabled={busy}
+              className="flex items-center justify-center gap-1.5 rounded-xl bg-white py-3 text-[13.5px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-colors hover:bg-blue-50 disabled:cursor-wait disabled:text-blue-400"
+            >
+              {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Images size={17} />}
+              사진 업로드
+            </button>
+          </div>
+          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-blue-700">
+            <span className="flex items-center gap-1">
+              <ScanLine size={13} className="shrink-0" />
+              명판에서 모델명·품명·Code-No. 자동 입력
+            </span>
+            {status && (
+              <span className="flex shrink-0 items-center gap-1 font-semibold">
+                {status === '인식 완료' && <CheckCircle2 size={13} />}
+                {status}
+              </span>
+            )}
+          </div>
+          {preview && (
+            <img src={preview} alt="name plate 미리보기" className="mt-2.5 h-20 w-full rounded-lg object-contain bg-white" />
+          )}
+        </>
       )}
     </div>
+  );
+}
+
+function PlateRow({
+  label,
+  value,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  placeholder: string;
+  onChange: (text: string) => void;
+}) {
+  return (
+    <label className="flex items-center gap-3 py-2">
+      <span className="w-[68px] shrink-0 text-[11.5px] font-medium text-slate-500">{label}</span>
+      <input
+        type="text"
+        value={value}
+        placeholder={placeholder}
+        onChange={(e) => onChange(e.target.value)}
+        className="min-w-0 flex-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[15px] font-bold text-slate-800 outline-none ring-1 ring-transparent transition-colors focus:bg-white focus:ring-blue-300 placeholder:font-normal placeholder:text-slate-300"
+      />
+    </label>
   );
 }
