@@ -158,7 +158,7 @@ export function TrialReportView({
 
         <div className="grid grid-cols-2 gap-2.5">
           <div className="cad-field rounded-md px-3 py-2">
-            <div className="text-[11px] font-medium text-slate-500">금형데이터 (사출조건표 연동)</div>
+            <div className="text-[11px] font-medium text-slate-500">금형데이터 (연동)</div>
             <div className="text-[14px] font-bold text-slate-800">{mold}</div>
           </div>
           <div className="cad-field rounded-md px-3 py-2">

@@ -16,7 +16,6 @@ interface Props {
 export function TryStageSelector({ value, onChange, compact = false }: Props) {
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
-  const isQuick = TRY_STAGES.includes(value);
 
   const apply = () => {
     if (!draft.trim()) {
@@ -79,7 +78,7 @@ export function TryStageSelector({ value, onChange, compact = false }: Props) {
             maxLength={3}
             value={draft}
             aria-label="트라이 차수 직접 입력 (T6 이상)"
-            placeholder={isQuick ? '6 ~ 999' : '차수 숫자'}
+            placeholder="6 ~ 999"
             onChange={(event) => {
               const onlyDigits = event.currentTarget.value.replace(/\D/g, '').slice(0, 3);
               setDraft(onlyDigits);
