@@ -1,11 +1,11 @@
 import { useMemo, useState } from 'react';
 import { History, FileText, CalendarDays, Presentation } from 'lucide-react';
-import type { InjectionSheet, NamePlateInfo, ReportPhoto, TryStage } from '../types';
-import { TRY_STAGES } from '../types';
+import type { InjectionSheet, NamePlateInfo, ReportPhoto } from '../types';
+import { toTryStage } from '../types';
 import { buildReportText, copyReportText, openReportMail, printReport, shareReport, SEVERITY_ORDER } from '../reportUtils';
 import { DefectPhotoInput } from './DefectPhotoInput';
 import { NamePlateScanner } from './NamePlateScanner';
-import { TrialStagePicker } from './TrialStagePicker';
+import { TryStageSelector } from './TryStageSelector';
 import { ExportButtons } from './ExportButtons';
 import { ReportHistoryPanel } from './ReportHistoryPanel';
 import { deleteReportHistory, getAiKey, loadReportHistory, parseStoredReport, saveReportHistory, type TrialHistoryEntry } from '../storage';
@@ -15,6 +15,9 @@ interface Props {
   sheet: InjectionSheet;
   namePlate: NamePlateInfo;
   onNamePlateChange: (info: NamePlateInfo) => void;
+  /** 사출조건표 탭과 같은 트라이 차수(양방향 동기화) */
+  tryStage: string;
+  onTryStageChange: (t: string) => void;
   showToast: (msg: string) => void;
 }
 
@@ -24,8 +27,9 @@ function severityBadgeClass(s: ReportPhoto['severity']): string {
   return 'bg-emerald-100 text-emerald-700';
 }
 
-export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast }: Props) {
-  const [tryStage, setTryStage] = useState<TryStage>('T1');
+export function TrialReportView({
+  sheet, namePlate, onNamePlateChange, tryStage, onTryStageChange, showToast,
+}: Props) {
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [photos, setPhotos] = useState<ReportPhoto[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -143,25 +147,25 @@ export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast
         </button>
       </div>
 
-      <div className="report-sheet rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
-        <div className="mb-3 flex items-baseline justify-between border-b-2 border-blue-600/10 pb-3">
+      <div className="report-sheet cad-card p-4">
+        <div className="mb-3 flex items-baseline justify-between border-b border-[#cbd5e1] pb-3">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-blue-600">Trial Report</div>
-            <h2 className="text-[18px] font-bold text-slate-900">시사출 보고서</h2>
+            <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#1D4ED8]">Trial Report</div>
+            <h2 className="text-[18px] font-extrabold tracking-tight text-[#1E293B]">시사출 보고서</h2>
           </div>
-          <div className="rounded-lg bg-blue-600 px-3 py-1.5 text-[15px] font-bold text-white">{tryStage}</div>
+          <div className="cad-mono cad-plate rounded-md px-3 py-1.5 text-[15px] font-bold text-white">{tryStage}</div>
         </div>
 
         <div className="grid grid-cols-2 gap-2.5">
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
+          <div className="cad-field rounded-md px-3 py-2">
             <div className="text-[11px] font-medium text-slate-500">금형데이터 (사출조건표 연동)</div>
             <div className="text-[14px] font-bold text-slate-800">{mold}</div>
           </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
+          <div className="cad-field rounded-md px-3 py-2">
             <div className="text-[11px] font-medium text-slate-500">수지 (자동 연동)</div>
             <div className="text-[14px] font-bold text-slate-800">{resin || '—'}</div>
           </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
+          <div className="cad-field rounded-md px-3 py-2">
             <div className="text-[11px] font-medium text-slate-500">모델명</div>
             <input
               type="text"
@@ -171,7 +175,7 @@ export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast
               className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
             />
           </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2">
+          <div className="cad-field rounded-md px-3 py-2">
             <div className="text-[11px] font-medium text-slate-500">품명</div>
             <input
               type="text"
@@ -181,11 +185,10 @@ export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast
               className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
             />
           </div>
-          <TrialStagePicker
-            tryStage={tryStage}
-            onChange={setTryStage}
-          />
-          <div className="col-span-2 rounded-xl bg-slate-50 px-3 py-2">
+          <div className="cad-field col-span-2 rounded-md px-3 py-2">
+            <TryStageSelector value={tryStage} onChange={onTryStageChange} compact />
+          </div>
+          <div className="cad-field col-span-2 rounded-md px-3 py-2">
             <div className="text-[11px] font-medium text-slate-500">Code-No. (기본값: 금형데이터 자동 연동)</div>
             <input
               type="text"
@@ -195,7 +198,7 @@ export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast
               className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
             />
           </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2 print:hidden">
+          <div className="cad-field rounded-md px-3 py-2 print:hidden">
             <div className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-500">
               <CalendarDays size={12} />
               작성일
@@ -207,7 +210,7 @@ export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast
               className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none"
             />
           </div>
-          <div className="col-span-2 hidden rounded-xl bg-slate-50 px-3 py-2 print:block">
+          <div className="cad-field col-span-2 hidden rounded-md px-3 py-2 print:block">
             <div className="text-[11px] font-medium text-slate-500">모델명 / 품명 / Code-No. / 차수 / 작성일</div>
             <div className="text-[13px] font-semibold text-slate-800">
               {modelName || '—'} / {partName || '—'} / {codeNo || '—'} / {tryStage} / {date || '—'}
@@ -227,7 +230,7 @@ export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast
         />
       </div>
 
-      <div className="report-sheet rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-100">
+      <div className="report-sheet cad-card p-4">
         <div className="mb-3 border-b border-slate-100 pb-2 text-[14px] font-bold text-slate-800">
           문제점 상세 ({photos.length}건)
         </div>
@@ -264,8 +267,8 @@ export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast
         type="button"
         onClick={handlePptx}
         disabled={pptxBusy}
-        className={`flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[15px] font-semibold text-white shadow-md transition-transform active:scale-[0.98] ${
-          pptxBusy ? 'bg-slate-400' : 'bg-blue-600 shadow-blue-600/25 hover:bg-blue-700'
+        className={`cad-btn-primary flex w-full items-center justify-center gap-2 rounded-lg py-3.5 text-[15px] font-bold transition-transform active:scale-[0.98] ${
+          pptxBusy ? 'opacity-60' : ''
         }`}
       >
         <Presentation size={18} />
@@ -294,7 +297,7 @@ export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast
         onLoad={(e) => {
           const stored = parseStoredReport(e);
           if (stored) {
-            setTryStage((TRY_STAGES as string[]).includes(stored.tryStage) ? (stored.tryStage as TryStage) : 'T1');
+            onTryStageChange(toTryStage(stored.tryStage));
             setDate(stored.date || new Date().toISOString().slice(0, 10));
             onNamePlateChange({
               modelName: stored.modelName || '',

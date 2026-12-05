@@ -1,20 +1,22 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Settings, History, Download, Mail, Share2, Camera,
+  Settings, History, Download, Mail, Share2, Camera, ImageDown,
 } from 'lucide-react';
 import type { HistoryEntry, InjectionSheet, NamePlateInfo, SheetPhoto, SheetPhotoTag } from './types';
 import { createSampleSheet, emptySheet } from './sampleData';
 import { syncTotalCT } from './cycleTime';
 import {
   createExcelFile, downloadExcel, openMail, shareSheet, FILE_SHARE_FALLBACK_NOTICE,
-  MAIL_ATTACH_TOAST, resolveMailAttachFileName, type ExcelFile,
+  MAIL_ATTACH_TOAST, getImageFileName, resolveMailAttachFileName, type ExcelFile,
 } from './exportUtils';
+import { saveSheetImage } from './imageExport';
 import {
   deleteHistoryEntry, getAiKey, getAiProvider, loadHistory,
 } from './storage';
 import { SheetView } from './components/SheetView';
 import { NamePlateScanner } from './components/NamePlateScanner';
 import { SheetPhotoInput } from './components/SheetPhotoInput';
+import { TryStageSelector } from './components/TryStageSelector';
 import { applySheetPatch, type FillSummary, type SheetPatch } from './services/sheetPatch';
 import { classifySheetPhotos } from './services/sheetVision';
 import { SettingsModal } from './components/SettingsModal';
@@ -33,21 +35,27 @@ export default function App() {
     partName: '',
     codeNo: '',
   }));
+  // 트라이 차수는 앱 공통 상태 — 사출조건표 탭·시사출 보고서 탭·파일명이 모두 이 값을 쓴다.
+  const [tryStage, setTryStage] = useState('T1');
   const [aiConnected, setAiConnected] = useState(() => Boolean(getAiKey()));
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savingExcel, setSavingExcel] = useState(false);
+  const [savingImage, setSavingImage] = useState(false);
+  // 캡처하는 동안에만 true: 접힌 섹션을 펼치고, 버튼 같은 화면 크롬을 숨긴다.
+  const [capturing, setCapturing] = useState(false);
   const [savedExcelKey, setSavedExcelKey] = useState<string | null>(null);
   const [shareNotice, setShareNotice] = useState<ShareNotice | null>(null);
   const [toast, setToast] = useState('');
+  const captureRef = useRef<HTMLDivElement>(null);
   const toastTimerRef = useRef<number | null>(null);
   // 저장한 시점의 .xlsx 파일을 그대로 공유에 쓴다(공유 시 다시 만들지 않아 파일이 어긋나지 않음).
   const savedExcelRef = useRef<{ key: string; excel: ExcelFile } | null>(null);
   const excelKey = useMemo(() => JSON.stringify([
     { ...sheet, savedAt: undefined, totalCTSource: undefined },
-    namePlate.modelName, namePlate.partName, namePlate.codeNo,
-  ]), [sheet, namePlate]);
+    namePlate.modelName, namePlate.partName, namePlate.codeNo, tryStage,
+  ]), [sheet, namePlate, tryStage]);
   const canSendSheet = !savingExcel && savedExcelKey === excelKey;
 
   // AI 분석이 끝나는 사이에 사용자가 셀을 고쳐도 그 값을 잃지 않도록 최신 조건표를 들고 있는다.
@@ -64,6 +72,7 @@ export default function App() {
 
   useEffect(() => {
     document.documentElement.classList.add('app-bg');
+    document.body.classList.add('app-bg');
   }, []);
 
   const updateSheet = useCallback((fn: (draft: InjectionSheet) => void) => {
@@ -143,7 +152,7 @@ export default function App() {
     } else if (summary.total > 0) {
       showToast('이미 같은 값이 들어 있습니다');
     } else {
-      showToast('사진에서 조건값을 찾지 못했습니다');
+      showToast('조건값을 사진에서 찾지 못했습니다');
     }
     return summary;
   }, [showToast]);
@@ -153,7 +162,7 @@ export default function App() {
     setSavingExcel(true);
     const key = excelKey;
     try {
-      const excel = await createExcelFile(sheet, namePlate);
+      const excel = await createExcelFile(sheet, namePlate, tryStage);
       const result = await downloadExcel(excel);
       if (result === 'cancelled') return;
       savedExcelRef.current = { key, excel };
@@ -165,16 +174,43 @@ export default function App() {
     } finally {
       setSavingExcel(false);
     }
-  }, [savingExcel, excelKey, sheet, namePlate, showToast]);
+  }, [savingExcel, excelKey, sheet, namePlate, tryStage, showToast]);
+
+  /**
+   * 지금 화면의 사출조건표를 그대로 PNG로 저장한다.
+   * 캡처하는 동안 접힌 섹션을 모두 펼치고, 폭을 고정해 표가 잘리지 않게 찍은 뒤 원래대로 돌린다.
+   */
+  const saveImageFile = useCallback(async () => {
+    if (savingImage || !captureRef.current) return;
+    setSavingImage(true);
+    setCapturing(true);
+    const fileName = getImageFileName(sheet, namePlate, tryStage);
+    try {
+      // 펼친 상태로 화면이 한 번 그려진 뒤에 찍는다.
+      await new Promise<void>((resolve) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+      });
+      const result = await saveSheetImage(captureRef.current, fileName);
+      if (result === 'cancelled') return;
+      setShareNotice(null);
+      showToast(result === 'saved' ? `[${fileName}] 이미지를 저장했습니다` : '이미지 다운로드를 시작했습니다', 3200);
+    } catch (error) {
+      console.error(error);
+      showToast('이미지를 저장하지 못했습니다. 다시 시도해 주세요', 3200);
+    } finally {
+      setCapturing(false);
+      setSavingImage(false);
+    }
+  }, [savingImage, sheet, namePlate, tryStage, showToast]);
 
   /** 공유·메일에 쓸 .xlsx 파일. 저장한 파일이 있으면 그대로 쓰고, 없으면 지금 조건표로 만든다. */
   const readyExcelFile = useCallback(async () => {
     const cached = savedExcelRef.current;
     if (cached && cached.key === excelKey) return cached.excel;
-    const excel = await createExcelFile(sheet, namePlate);
+    const excel = await createExcelFile(sheet, namePlate, tryStage);
     savedExcelRef.current = { key: excelKey, excel };
     return excel;
-  }, [excelKey, sheet, namePlate]);
+  }, [excelKey, sheet, namePlate, tryStage]);
 
   const handleMail = useCallback(async () => {
     if (!canSendSheet) return;
@@ -183,13 +219,16 @@ export default function App() {
       const result = await openMail(sheet, namePlate, excel);
       if (result === 'text') {
         // 자동 첨부가 안 되는 환경: 어떤 파일을 직접 첨부해야 하는지 이름까지 보여 준다.
-        setShareNotice({ kind: 'mail', fileName: resolveMailAttachFileName(savedExcelRef.current?.excel, sheet, namePlate) });
+        setShareNotice({
+          kind: 'mail',
+          fileName: resolveMailAttachFileName(savedExcelRef.current?.excel, sheet, namePlate, tryStage),
+        });
         showToast(MAIL_ATTACH_TOAST, 4500);
       } else if (result === 'shared') setShareNotice(null);
     } catch {
       showToast('메일로 보내지 못했습니다');
     }
-  }, [canSendSheet, readyExcelFile, sheet, namePlate, showToast]);
+  }, [canSendSheet, readyExcelFile, sheet, namePlate, tryStage, showToast]);
 
   const handleShare = useCallback(async () => {
     if (!canSendSheet) return;
@@ -219,16 +258,25 @@ export default function App() {
           type="button"
           onClick={saveExcelFile}
           disabled={savingExcel}
-          className="col-span-2 flex items-center justify-center gap-2 rounded-xl bg-slate-800 py-3 text-[14px] font-semibold text-white transition-transform active:scale-[0.97] disabled:opacity-50"
+          className="cad-btn-primary flex items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
         >
           <Download size={17} />
           엑셀 저장
         </button>
         <button
           type="button"
+          onClick={() => { void saveImageFile(); }}
+          disabled={savingImage}
+          className="cad-btn-secondary flex items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
+        >
+          <ImageDown size={17} />
+          {savingImage ? '이미지 저장 중...' : '이미지로 저장'}
+        </button>
+        <button
+          type="button"
           onClick={() => { void handleMail(); }}
           disabled={!canSendSheet}
-          className="flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-[14px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97] disabled:opacity-50"
+          className="cad-btn-secondary flex items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
         >
           <Mail size={17} />
           메일로 보내기
@@ -237,7 +285,7 @@ export default function App() {
           type="button"
           onClick={() => { void handleShare(); }}
           disabled={!canSendSheet}
-          className="flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-[14px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97] disabled:opacity-50"
+          className="cad-btn-secondary flex items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
         >
           <Share2 size={17} />
           폰 공유하기
@@ -245,48 +293,50 @@ export default function App() {
         {!canSendSheet && (
           <p className="col-span-2 text-center text-[12px] text-slate-500">
             {savedExcelKey && savedExcelKey !== excelKey
-              ? '조건표 또는 명판 정보가 변경되었습니다. 공유하려면 엑셀을 다시 저장하세요.'
+              ? '조건표·명판 정보·차수가 변경되었습니다. 공유하려면 엑셀을 다시 저장하세요.'
               : '엑셀 저장 후 메일로 보내거나 폰으로 공유할 수 있습니다.'}
           </p>
         )}
       </div>
     ),
-    [saveExcelFile, handleMail, handleShare, savingExcel, canSendSheet, excelKey, savedExcelKey, shareNotice]
+    [saveExcelFile, saveImageFile, handleMail, handleShare, savingExcel, savingImage, canSendSheet, excelKey, savedExcelKey, shareNotice]
   );
+
+  const captureDate = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' });
 
   return (
     <div className="app-bg min-h-screen">
-      <header className="sticky top-0 z-40 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
+      <header className="cad-metal sticky top-0 z-40">
         <div className="mx-auto flex max-w-lg items-center justify-between px-4 py-3">
-          <div className="flex items-center gap-2">
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-600 text-white shadow-sm shadow-blue-600/30">
-              <Camera size={18} />
+          <div className="flex items-center gap-2.5">
+            <div className="cad-plate flex h-10 w-10 items-center justify-center rounded-[10px] text-white">
+              <Camera size={19} />
             </div>
             <div>
-              <h1 className="text-[16px] font-bold leading-tight text-slate-900">사출조건 스냅</h1>
-              <p className="text-[11px] leading-tight text-slate-400">사진 한 장, 조건표 자동 정리</p>
+              <h1 className="text-[17px] font-extrabold leading-tight tracking-tight text-[#1E293B]">사출조건 스냅</h1>
+              <p className="text-[11px] leading-tight font-medium text-slate-500">사진 한 장, 조건표 자동 정리</p>
             </div>
           </div>
           <div className="flex gap-1">
             <button
               type="button"
               onClick={() => setHistoryOpen(true)}
-              className="rounded-full p-2.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-700"
+              className="cad-btn-secondary rounded-md p-2 transition-transform active:scale-[0.96]"
               aria-label="저장 이력"
             >
-              <History size={20} />
+              <History size={19} />
             </button>
             <button
               type="button"
               onClick={() => setSettingsOpen(true)}
-              className="rounded-full p-2.5 text-slate-500 transition-colors hover:bg-blue-50 hover:text-blue-700"
+              className="cad-btn-secondary rounded-md p-2 transition-transform active:scale-[0.96]"
               aria-label="AI 설정"
             >
-              <Settings size={20} />
+              <Settings size={19} />
             </button>
           </div>
         </div>
-        <div className="mx-auto flex max-w-lg gap-1 px-4 pb-3">
+        <div className="mx-auto flex max-w-lg gap-1.5 px-4 pb-3">
           {(
             [
               ['sheet', '사출조건표'],
@@ -297,8 +347,8 @@ export default function App() {
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`flex-1 whitespace-nowrap rounded-xl py-2.5 text-[14px] font-semibold transition-colors ${
-                tab === key ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
+              className={`flex-1 whitespace-nowrap rounded-md py-2.5 text-[14px] font-bold transition-colors ${
+                tab === key ? 'cad-tab-active' : 'cad-tab hover:text-[#1D4ED8]'
               }`}
             >
               {label}
@@ -310,22 +360,46 @@ export default function App() {
       <main className="mx-auto max-w-lg px-4 py-4 pb-24">
         {tab === 'sheet' ? (
           <>
-            <div className="mb-3">
-              <NamePlateScanner value={namePlate} onChange={setNamePlate} showToast={showToast} />
-            </div>
-            <div className="mb-3">
-              <SheetPhotoInput
-                photos={sheetPhotos}
-                onAdd={addSheetPhotos}
-                onRemove={removeSheetPhoto}
-                onRetag={retagSheetPhoto}
-                onSetHotRunnerStart={setHotRunnerStart}
-                onAutoFill={applyAiPatch}
-                onOpenSettings={() => setSettingsOpen(true)}
-                aiConnected={aiConnected}
+            <div ref={captureRef} id="sheet-capture" className="space-y-3">
+              {capturing && (
+                <div className="cad-card px-3.5 py-3">
+                  <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#1D4ED8]">Injection Condition</div>
+                  <div className="text-[17px] font-extrabold tracking-tight text-[#1E293B]">
+                    {namePlate.modelName || sheet.basic.mold.v.trim() || '사출조건표'}
+                    <span className="cad-mono ml-2 text-[13px] text-[#1D4ED8]">{tryStage}</span>
+                  </div>
+                  <div className="mt-1 flex flex-wrap gap-x-3 gap-y-0.5 text-[11px] font-medium text-slate-500">
+                    <span>품명 {namePlate.partName || '—'}</span>
+                    <span>Code-No. {namePlate.codeNo || sheet.basic.mold.v || '—'}</span>
+                    <span>수지 {sheet.basic.resin.v || '—'}</span>
+                    <span>{captureDate}</span>
+                  </div>
+                </div>
+              )}
+              <NamePlateScanner
+                value={namePlate}
+                onChange={setNamePlate}
+                showToast={showToast}
+                captureMode={capturing}
               />
+              <div className="cad-card">
+                <TryStageSelector value={tryStage} onChange={setTryStage} />
+              </div>
+              {(!capturing || sheetPhotos.length > 0) && (
+                <SheetPhotoInput
+                  photos={sheetPhotos}
+                  onAdd={addSheetPhotos}
+                  onRemove={removeSheetPhoto}
+                  onRetag={retagSheetPhoto}
+                  onSetHotRunnerStart={setHotRunnerStart}
+                  onAutoFill={applyAiPatch}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                  aiConnected={aiConnected}
+                  captureMode={capturing}
+                />
+              )}
+              <SheetView sheet={sheet} update={updateSheet} forceOpen={capturing} />
             </div>
-            <SheetView sheet={sheet} update={updateSheet} />
             {actionButtons}
           </>
         ) : (
@@ -333,6 +407,8 @@ export default function App() {
             sheet={sheet}
             namePlate={namePlate}
             onNamePlateChange={setNamePlate}
+            tryStage={tryStage}
+            onTryStageChange={setTryStage}
             showToast={showToast}
           />
         )}
@@ -358,7 +434,7 @@ export default function App() {
       />
 
       {toast && (
-        <div className="fixed bottom-6 left-1/2 z-50 w-max max-w-[90vw] -translate-x-1/2 break-words rounded-2xl bg-slate-900/90 px-5 py-2.5 text-[13px] font-medium text-white shadow-lg backdrop-blur">
+        <div className="fixed bottom-6 left-1/2 z-50 w-max max-w-[90vw] -translate-x-1/2 break-words rounded-lg border border-slate-700 bg-[#1E293B]/95 px-5 py-2.5 text-[13px] font-semibold text-white shadow-lg">
           {toast}
         </div>
       )}

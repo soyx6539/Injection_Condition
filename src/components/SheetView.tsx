@@ -14,10 +14,11 @@ const CYCLE_TIME_FIELDS = [
   ['형개', 'openTime'],
   ['취출', 'ejectTime'],
 ] as const;
-const FIELD_LAYOUT_CLASS = 'min-w-0 rounded-xl px-2 py-2';
-const FIELD_CLASS = `${FIELD_LAYOUT_CLASS} bg-slate-50`;
-const MISSING_TIME_FIELD_CLASS = `${FIELD_LAYOUT_CLASS} bg-pink-100 ring-1 ring-inset ring-pink-200`;
-const LABEL_CLASS = 'text-[11px] font-medium text-slate-500';
+const FIELD_LAYOUT_CLASS = 'cad-field min-w-0 rounded-md px-2 py-2';
+const FIELD_CLASS = FIELD_LAYOUT_CLASS;
+const MISSING_TIME_FIELD_CLASS = `${FIELD_LAYOUT_CLASS} bg-pink-100 ring-1 ring-inset ring-pink-300`;
+const LABEL_CLASS = 'text-[11px] font-semibold text-slate-500';
+const ICON_CLASS = 'text-[#1D4ED8]';
 const secondsFormat = new Intl.NumberFormat('en-US', {
   useGrouping: false,
   minimumFractionDigits: 1,
@@ -44,22 +45,33 @@ function getGateStatus(value: string, delayTime: string, actionTime: string) {
 interface Props {
   sheet: InjectionSheet;
   update: (fn: (draft: InjectionSheet) => void) => void;
+  /** 이미지 저장용: 접힌 섹션까지 모두 펼쳐서 캡처한다. */
+  forceOpen?: boolean;
 }
 
 interface HotRunnerProps {
   sheet: InjectionSheet;
   update: (fn: (draft: InjectionSheet) => void) => void;
+  forceOpen?: boolean;
 }
 
 function Th({ children }: { children: React.ReactNode }) {
   return (
-    <th className="whitespace-nowrap px-1.5 py-2 text-[11px] font-semibold text-slate-500">
+    <th className="whitespace-nowrap px-1.5 py-2 text-[11px] font-bold text-[#1E293B]">
       {children}
     </th>
   );
 }
 
-export function SheetView({ sheet, update }: Props) {
+function TableHead({ children }: { children: React.ReactNode }) {
+  return (
+    <thead>
+      <tr className="border-b border-[#94a3b8]">{children}</tr>
+    </thead>
+  );
+}
+
+export function SheetView({ sheet, update, forceOpen = false }: Props) {
   const resin = sheet.basic.resin.v;
   const totalCT = (sheet.basic.totalCT ?? { v: '' }).v;
   const { hasMissingTime, hasMissingHoldTime, holdSeconds } = calculateCycleTime(sheet);
@@ -69,8 +81,9 @@ export function SheetView({ sheet, update }: Props) {
   return (
     <div className="space-y-3">
       <CollapsibleSection
-        title={<>수지 정보 <span className="text-xs font-normal text-slate-500">(수동 입력)</span></>}
-        icon={<Info size={18} className="text-blue-600" />}
+        forceOpen={forceOpen}
+        title={<>수지 정보 <span className="text-xs font-semibold text-slate-400">(수동 입력)</span></>}
+        icon={<Info size={18} className={ICON_CLASS} />}
         defaultOpen
       >
         <div className="grid grid-cols-3 gap-2">
@@ -83,7 +96,7 @@ export function SheetView({ sheet, update }: Props) {
                 const v = event.currentTarget.value;
                 update((d) => { d.basic.resin = { v }; });
               }}
-              className="w-full rounded-md bg-transparent px-1.5 py-1 text-[12px] text-slate-800 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-100"
+              className="w-full rounded bg-transparent px-1 py-1 text-[12px] font-semibold text-[#1E293B] hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#dbe6ff]"
             >
               <option value="" disabled>선택</option>
               {resin && !RESIN_OPTIONS.includes(resin) && <option value={resin} disabled>{resin}</option>}
@@ -99,29 +112,38 @@ export function SheetView({ sheet, update }: Props) {
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection title="Cycle Time" icon={<Timer size={18} className="text-blue-600" />} defaultOpen>
-        <div className={`${FIELD_CLASS} mb-2 w-44 max-w-full`}>
+      <CollapsibleSection
+        forceOpen={forceOpen}
+        title="Cycle Time"
+        icon={<Timer size={18} className={ICON_CLASS} />}
+        defaultOpen
+      >
+        <div className="cad-readout mb-2 w-52 max-w-full rounded-md px-2.5 py-2">
           <div className="flex flex-wrap items-center justify-between gap-x-2">
-            <div className={LABEL_CLASS}>Total C/T(sec)</div>
+            <div className={`${LABEL_CLASS} text-[#1E293B]`}>Total C/T(sec)</div>
             <button
               type="button"
               onClick={() => update((d) => { d.totalCTSource = 'auto'; })}
               disabled={hasMissingTime}
-              className="rounded-md px-1.5 py-1 text-[11px] font-medium text-blue-700 enabled:hover:bg-blue-50 disabled:text-slate-400"
+              className="rounded border border-[#bfd0ea] bg-white/70 px-1.5 py-0.5 text-[10.5px] font-bold text-[#1D4ED8] enabled:hover:bg-white disabled:border-slate-200 disabled:text-slate-400"
             >
               자동 계산
             </button>
           </div>
-          <EditableCellText
-            value={totalCT}
-            formatDisplay={formatBasicTime}
-            onChange={(v) => update((d) => {
-              d.basic.totalCT = { v };
-              d.totalCTSource = 'manual';
-            })}
-          />
+          <div className="mt-0.5">
+            <EditableCellText
+              value={totalCT}
+              variant="display"
+              align="left"
+              formatDisplay={formatBasicTime}
+              onChange={(v) => update((d) => {
+                d.basic.totalCT = { v };
+                d.totalCTSource = 'manual';
+              })}
+            />
+          </div>
           {hasMissingTime && (
-            <p className="text-[10px] text-slate-500">
+            <p className="mt-1 text-[10px] leading-snug text-slate-500">
               분홍색 시간 칸을 모두 입력하면 자동 계산할 수 있습니다.
               {hasMissingHoldTime && ' 보압은 합계를 직접 입력하거나 아래 표에서 차수별 시간을 입력하세요.'}
             </p>
@@ -150,18 +172,21 @@ export function SheetView({ sheet, update }: Props) {
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection title="사출 (1~5차) & 보압 (1~3차)" icon={<Syringe size={18} className="text-blue-600" />} defaultOpen>
+      <CollapsibleSection
+        forceOpen={forceOpen}
+        title={'사출 (1~5차) & 보압 (1~3차)'}
+        icon={<Syringe size={18} className={ICON_CLASS} />}
+        defaultOpen
+      >
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b-2 border-slate-200">
-                <Th>차수</Th><Th>속도(%)</Th><Th>압력(bar)</Th><Th>거리(mm)</Th>
-              </tr>
-            </thead>
+          <table className="cad-table w-full border-collapse">
+            <TableHead>
+              <Th>차수</Th><Th>속도(%)</Th><Th>압력(bar)</Th><Th>거리(mm)</Th>
+            </TableHead>
             <tbody>
               {sheet.inject.map((r, i) => (
-                <tr key={r.stage} className="odd:bg-slate-50/60">
-                  <td className="border-b border-slate-100 px-1.5 py-1 text-[12px] font-semibold text-blue-700">{r.stage}</td>
+                <tr key={r.stage} className="odd:bg-[#f4f7fb]">
+                  <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-[#1D4ED8]">{r.stage}</td>
                   <RowCell value={r.speed.v} onChange={(v) => update((d) => { d.inject[i].speed = { v }; })} />
                   <RowCell value={r.pressure.v} onChange={(v) => update((d) => { d.inject[i].pressure = { v }; })} />
                   <RowCell value={r.distance.v} onChange={(v) => update((d) => { d.inject[i].distance = { v }; })} />
@@ -172,17 +197,15 @@ export function SheetView({ sheet, update }: Props) {
         </div>
 
         <div className="mt-4 overflow-x-auto">
-          <div className="mb-1.5 text-[12px] font-semibold text-slate-600">보압</div>
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b-2 border-slate-200">
-                <Th>차수</Th><Th>속도(%)</Th><Th>압력(bar)</Th><Th>시간(sec)</Th>
-              </tr>
-            </thead>
+          <div className="mb-1.5 text-[12px] font-bold text-[#1E293B]">보압</div>
+          <table className="cad-table w-full border-collapse">
+            <TableHead>
+              <Th>차수</Th><Th>속도(%)</Th><Th>압력(bar)</Th><Th>시간(sec)</Th>
+            </TableHead>
             <tbody>
               {sheet.hold.map((r, i) => (
-                <tr key={r.stage} className="odd:bg-slate-50/60">
-                  <td className="border-b border-slate-100 px-1.5 py-1 text-[12px] font-semibold text-blue-700">{r.stage}</td>
+                <tr key={r.stage} className="odd:bg-[#f4f7fb]">
+                  <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-[#1D4ED8]">{r.stage}</td>
                   <RowCell value={r.speed.v} onChange={(v) => update((d) => { d.hold[i].speed = { v }; })} />
                   <RowCell value={r.pressure.v} onChange={(v) => update((d) => { d.hold[i].pressure = { v }; })} />
                   <RowCell value={r.time.v} onChange={(v) => update((d) => { d.hold[i].time = { v }; })} />
@@ -193,18 +216,16 @@ export function SheetView({ sheet, update }: Props) {
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection title="계량" icon={<Scale size={18} className="text-blue-600" />}>
+      <CollapsibleSection forceOpen={forceOpen} title="계량" icon={<Scale size={18} className={ICON_CLASS} />}>
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse">
-            <thead>
-              <tr className="border-b-2 border-slate-200">
-                <Th>차수</Th><Th>속도(%)</Th><Th>거리(mm)</Th><Th>배압(bar)</Th>
-              </tr>
-            </thead>
+          <table className="cad-table w-full border-collapse">
+            <TableHead>
+              <Th>차수</Th><Th>속도(%)</Th><Th>거리(mm)</Th><Th>배압(bar)</Th>
+            </TableHead>
             <tbody>
               {sheet.metering.rows.map((r, i) => (
-                <tr key={r.stage} className="odd:bg-slate-50/60">
-                  <td className="border-b border-slate-100 px-1.5 py-1 text-[12px] font-semibold text-blue-700">{r.stage}</td>
+                <tr key={r.stage} className="odd:bg-[#f4f7fb]">
+                  <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-[#1D4ED8]">{r.stage}</td>
                   <RowCell value={r.speed.v} onChange={(v) => update((d) => { d.metering.rows[i].speed = { v }; })} />
                   <RowCell value={r.distance.v} onChange={(v) => update((d) => { d.metering.rows[i].distance = { v }; })} />
                   <RowCell value={r.backPressure.v} onChange={(v) => update((d) => { d.metering.rows[i].backPressure = { v }; })} />
@@ -213,36 +234,34 @@ export function SheetView({ sheet, update }: Props) {
             </tbody>
           </table>
         </div>
-        <div className="mt-3 rounded-xl bg-slate-50 px-3 py-2">
-          <div className="text-[11px] font-medium text-slate-500">스크류 회전수</div>
+        <div className={`${FIELD_CLASS} mt-3`}>
+          <div className={LABEL_CLASS}>스크류 회전수</div>
           <EditableCellText
             value={sheet.metering.screwRpm.v}
+            align="left"
             formatDisplay={(v) => {
               const value = v.trim().replace(/\s*rpm$/i, '');
               return value ? `${value} rpm` : '';
             }}
             onChange={(v) => update((d) => { d.metering.screwRpm = { v }; })}
-            align="left"
           />
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection title="히터 온도" icon={<Thermometer size={18} className="text-blue-600" />}>
+      <CollapsibleSection forceOpen={forceOpen} title="히터 온도" icon={<Thermometer size={18} className={ICON_CLASS} />}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[380px] border-collapse">
-            <thead>
-              <tr className="border-b-2 border-slate-200">
-                <Th>구분</Th><Th>사용</Th><Th>현재온도</Th><Th>설정온도</Th><Th>오차</Th>
-              </tr>
-            </thead>
+          <table className="cad-table w-full min-w-[380px] border-collapse">
+            <TableHead>
+              <Th>구분</Th><Th>사용</Th><Th>현재온도</Th><Th>설정온도</Th><Th>오차</Th>
+            </TableHead>
             <tbody>
               {sheet.heaters.map((h, i) => {
                 const name = h.name.replace(/\s+/g, '');
                 if (name === '유온' || name === '호퍼입구') return null;
 
                 return (
-                  <tr key={h.name} className="odd:bg-slate-50/60">
-                    <td className="border-b border-slate-100 px-1.5 py-1 text-[12px] font-semibold text-slate-700">{h.name}</td>
+                  <tr key={h.name} className="odd:bg-[#f4f7fb]">
+                    <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-slate-700">{h.name}</td>
                     <RowCell value={h.used.v} onChange={(v) => update((d) => { d.heaters[i].used = { v }; })} />
                     <RowCell value={h.currentTemp.v} onChange={(v) => update((d) => { d.heaters[i].currentTemp = { v }; })} />
                     <RowCell value={h.setTemp.v} onChange={(v) => update((d) => { d.heaters[i].setTemp = { v }; })} />
@@ -255,22 +274,20 @@ export function SheetView({ sheet, update }: Props) {
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection title="사출게이트 (1~16번)" icon={<DoorOpen size={18} className="text-blue-600" />}>
+      <CollapsibleSection forceOpen={forceOpen} title="사출게이트 (1~16번)" icon={<DoorOpen size={18} className={ICON_CLASS} />}>
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[320px] border-collapse">
-            <thead>
-              <tr className="border-b-2 border-slate-200">
-                <Th>번호</Th><Th>사용 여부</Th><Th>Mode</Th><Th>지연시간(sec)</Th><Th>동작시간(sec)</Th>
-              </tr>
-            </thead>
+          <table className="cad-table w-full min-w-[320px] border-collapse">
+            <TableHead>
+              <Th>번호</Th><Th>사용 여부</Th><Th>Mode</Th><Th>지연시간(sec)</Th><Th>동작시간(sec)</Th>
+            </TableHead>
             <tbody>
               {sheet.gates.map((g, i) => (
-                <tr key={g.no} className="odd:bg-slate-50/60">
-                  <td className="border-b border-slate-100 px-1.5 py-1 text-[12px] font-semibold text-slate-700">{g.no}</td>
-                  <td className="whitespace-nowrap border-b border-slate-100 px-1.5 py-1 text-center text-[12px] text-slate-800">
+                <tr key={g.no} className="odd:bg-[#f4f7fb]">
+                  <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-slate-700">{g.no}</td>
+                  <td className="whitespace-nowrap border-b border-[#e6ecf3] px-1.5 py-1 text-center text-[12px] text-slate-800">
                     {getGateStatus(g.select.v, g.delayTime.v, g.actionTime.v)}
                   </td>
-                  <td className="border-b border-slate-100 p-0">
+                  <td className="border-b border-[#e6ecf3] p-0">
                     <select
                       aria-label={`${g.no} Mode`}
                       value={getGateMode(g.select.v)}
@@ -278,7 +295,7 @@ export function SheetView({ sheet, update }: Props) {
                         const v = event.currentTarget.value;
                         update((d) => { d.gates[i].select = { v }; });
                       }}
-                      className="w-full min-w-0 cursor-pointer appearance-none rounded-md bg-transparent px-1 py-1 text-center text-[12px] text-slate-800 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-blue-100"
+                      className="w-full min-w-0 cursor-pointer appearance-none rounded bg-transparent px-1 py-1 text-center text-[12px] text-slate-800 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#dbe6ff]"
                     >
                       <option value="" aria-label="선택 해제">—</option>
                       {GATE_MODES.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
@@ -293,34 +310,36 @@ export function SheetView({ sheet, update }: Props) {
         </div>
       </CollapsibleSection>
 
-      <HotRunnerSection sheet={sheet} update={update} />
+      <HotRunnerSection sheet={sheet} update={update} forceOpen={forceOpen} />
     </div>
   );
 }
 
-function HotRunnerSection({ sheet, update }: HotRunnerProps) {
+function HotRunnerSection({ sheet, update, forceOpen }: HotRunnerProps) {
   const usedCount = sheet.hotRunner.filter((zone) => zone.used.v === '사용').length;
   const zoneCount = sheet.hotRunner.length;
   const zonesPerColumn = 12;
   const columns = Array.from({ length: Math.ceil(zoneCount / zonesPerColumn) }, (_, index) => index * zonesPerColumn);
 
   return (
-    <CollapsibleSection title={`핫러너 (${zoneCount}존 · 사용 ${usedCount}존)`} icon={<Flame size={18} className="text-blue-600" />}>
+    <CollapsibleSection
+      forceOpen={forceOpen}
+      title={`핫러너 (${zoneCount}존 · 사용 ${usedCount}존)`}
+      icon={<Flame size={18} className={ICON_CLASS} />}
+    >
       <div className="grid grid-cols-2 gap-3">
         {columns.map((start) => (
           <div key={start} className="min-w-0 overflow-x-auto">
-            <table aria-label={`핫러너 ${start + 1}~${Math.min(start + zonesPerColumn, zoneCount)}존`} className="w-full border-collapse">
-              <thead>
-                <tr className="border-b-2 border-slate-200">
-                  <Th>존</Th><Th>사용</Th><Th>설정온도</Th>
-                </tr>
-              </thead>
+            <table aria-label={`핫러너 ${start + 1}~${Math.min(start + zonesPerColumn, zoneCount)}존`} className="cad-table w-full border-collapse">
+              <TableHead>
+                <Th>존</Th><Th>사용</Th><Th>설정온도</Th>
+              </TableHead>
               <tbody>
                 {sheet.hotRunner.slice(start, start + zonesPerColumn).map((zone, offset) => {
                   const index = start + offset;
                   return (
-                    <tr key={zone.no} className="odd:bg-slate-50/60">
-                      <td className="border-b border-slate-100 px-1.5 py-1 text-[12px] font-semibold text-blue-700">{Number(zone.no)}</td>
+                    <tr key={zone.no} className="odd:bg-[#f4f7fb]">
+                      <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-[#1D4ED8]">{Number(zone.no)}</td>
                       <RowCell value={zone.used.v} onChange={(v) => update((d) => { d.hotRunner[index].used = { v }; })} />
                       <RowCell value={zone.setTemp.v} onChange={(v) => update((d) => { d.hotRunner[index].setTemp = { v }; })} />
                     </tr>

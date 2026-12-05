@@ -12,6 +12,8 @@ interface Props {
   value: NamePlateInfo;
   onChange: (info: NamePlateInfo) => void;
   showToast: (message: string) => void;
+  /** 이미지로 저장할 때: 버튼·안내 없이 명판 정보만 깔끔하게 보여 준다. */
+  captureMode?: boolean;
 }
 
 interface AiResponse {
@@ -137,7 +139,7 @@ async function recognizeWithOpenAi(dataUrl: string, key: string): Promise<NamePl
   return normalizeResult(parseJsonText(text));
 }
 
-export function NamePlateScanner({ value, onChange, showToast }: Props) {
+export function NamePlateScanner({ value, onChange, showToast, captureMode = false }: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -199,11 +201,11 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
   };
 
   return (
-    <div className={showUploader ? 'rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5' : 'rounded-2xl border border-emerald-200 bg-white p-3.5 shadow-sm ring-1 ring-emerald-50'}>
+    <div className="cad-card p-3.5">
       {!showUploader && (
         <>
           <div className="mb-1 flex items-center justify-between gap-2">
-            <span className="flex items-center gap-1.5 text-[12px] font-semibold text-emerald-700">
+            <span className="flex items-center gap-1.5 text-[12px] font-bold text-emerald-700">
               <CheckCircle2 size={14} />
               명판 인식 완료
             </span>
@@ -214,7 +216,7 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
                 setPreview('');
                 setStatus('');
               }}
-              className="flex items-center gap-1 rounded-full px-2 py-1 text-[11.5px] font-medium text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-700"
+              className="flex items-center gap-1 rounded-md border border-[#CBD5E1] bg-white px-2 py-1 text-[11.5px] font-semibold text-slate-500 transition-colors hover:text-[#1D4ED8] capture-hide"
             >
               <RotateCcw size={12} />
               재촬영
@@ -240,7 +242,7 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
               onChange={(text) => onChange({ ...value, codeNo: text })}
             />
           </div>
-          <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-400">
+          <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-400 capture-hide">
             <Pencil size={11} className="shrink-0" />
             값이 다르면 탭해서 수정할 수 있습니다
           </p>
@@ -292,7 +294,7 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
               type="button"
               onClick={() => cameraRef.current?.click()}
               disabled={busy}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-3 text-[13.5px] font-semibold text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700 disabled:cursor-wait disabled:bg-blue-400"
+              className="cad-btn-primary flex items-center justify-center gap-1.5 rounded-lg py-3 text-[13.5px] font-bold transition-transform active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
             >
               {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Camera size={17} />}
               {busy ? '인식 중...' : 'name plate 촬영'}
@@ -301,13 +303,13 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
               type="button"
               onClick={() => uploadRef.current?.click()}
               disabled={busy}
-              className="flex items-center justify-center gap-1.5 rounded-xl bg-white py-3 text-[13.5px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-colors hover:bg-blue-50 disabled:cursor-wait disabled:text-blue-400"
+              className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg py-3 text-[13.5px] font-bold transition-transform active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
             >
               {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Images size={17} />}
               사진 업로드
             </button>
           </div>
-          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-blue-700">
+          <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-[#1D4ED8]">
             <span className="flex items-center gap-1">
               <ScanLine size={13} className="shrink-0" />
               명판에서 모델명·품명·Code-No. 자동 입력
@@ -320,7 +322,7 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
             )}
           </div>
           {preview && (
-            <img src={preview} alt="name plate 미리보기" className="mt-2.5 h-20 w-full rounded-lg object-contain bg-white" />
+            <img src={preview} alt="name plate 미리보기" className="cad-field mt-2.5 h-20 w-full rounded-md object-contain" />
           )}
         </>
       )}
@@ -341,13 +343,13 @@ function PlateRow({
 }) {
   return (
     <label className="flex items-center gap-3 py-2">
-      <span className="w-[68px] shrink-0 text-[11.5px] font-medium text-slate-500">{label}</span>
+      <span className="w-[68px] shrink-0 text-[11.5px] font-semibold text-slate-500">{label}</span>
       <input
         type="text"
         value={value}
         placeholder={placeholder}
         onChange={(e) => onChange(e.target.value)}
-        className="min-w-0 flex-1 rounded-lg bg-slate-50 px-2.5 py-1.5 text-[15px] font-bold text-slate-800 outline-none ring-1 ring-transparent transition-colors focus:bg-white focus:ring-blue-300 placeholder:font-normal placeholder:text-slate-300"
+        className="cad-field min-w-0 flex-1 rounded-md px-2.5 py-1.5 text-[15px] font-bold text-[#1E293B] outline-none transition-colors focus:ring-2 focus:ring-[#bfd0ea] placeholder:font-medium placeholder:text-slate-400"
       />
     </label>
   );

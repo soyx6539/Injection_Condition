@@ -29,7 +29,7 @@ export function ShareNoticeCard({ notice, onClose }: Props) {
       ref={cardRef}
       role="status"
       aria-live="polite"
-      className="relative col-span-2 rounded-xl border-l-4 border-amber-500 bg-amber-50 px-3.5 py-3 pr-10 text-left ring-1 ring-amber-300"
+      className="relative col-span-2 rounded-md border border-[#CBD5E1] border-l-4 border-l-amber-500 bg-amber-50 px-3.5 py-3 pr-10 text-left shadow-sm"
     >
       <button
         type="button"

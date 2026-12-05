@@ -51,7 +51,7 @@ export async function downloadReportPptx(report: TrialReport) {
   const pptx = new PptxGenJS();
   pptx.defineLayout({ name: 'WIDE', width: 13.33, height: 7.5 });
   pptx.layout = 'WIDE';
-  pptx.title = `${report.modelName || report.mold}_시사출보고서`;
+  pptx.title = `${report.modelName || report.mold}_${report.tryStage}_시사출보고서`;
 
   const sorted = [...report.photos].sort(
     (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]

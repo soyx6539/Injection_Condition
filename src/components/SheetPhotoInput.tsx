@@ -16,6 +16,8 @@ interface Props {
   onAutoFill: (patch: SheetPatch) => FillSummary;
   onOpenSettings: () => void;
   aiConnected: boolean;
+  /** 이미지로 저장할 때: 버튼·안내는 숨기고 올린 사진만 보여 준다. */
+  captureMode?: boolean;
 }
 
 const STATUS_ERROR = '분석 실패';
@@ -31,6 +33,7 @@ const GALLERY_OPTIONS = [
  */
 export function SheetPhotoInput({
   photos, onAdd, onRemove, onRetag, onSetHotRunnerStart, onAutoFill, onOpenSettings, aiConnected,
+  captureMode = false,
 }: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -96,13 +99,13 @@ export function SheetPhotoInput({
         : '조건표 자동 채우기';
 
   return (
-    <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm ring-1 ring-slate-100">
+    <div className="cad-card p-3">
       <div className="mb-2 flex items-center justify-between gap-2">
-        <span className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-600">
-          <Images size={14} className="text-blue-600" />
+        <span className="flex items-center gap-1.5 text-[12px] font-bold text-[#1E293B]">
+          <Images size={14} className="text-[#1D4ED8]" />
           사출기·핫러너 사진
         </span>
-        <span className="text-[11px] font-medium text-slate-400">{photos.length}장</span>
+        <span className="cad-num text-[11px] font-semibold text-slate-400">{photos.length}장</span>
       </div>
 
       {/* 카메라 촬영 */}
@@ -130,11 +133,13 @@ export function SheetPhotoInput({
         }}
       />
 
+      {!captureMode && (
+      <>
       <div className="grid grid-cols-2 gap-2">
         <button
           type="button"
           onClick={() => cameraRef.current?.click()}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-2.5 text-[13px] font-semibold text-white shadow-sm shadow-blue-600/20 transition-transform active:scale-[0.97]"
+          className="cad-btn-primary flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[13px] font-bold transition-transform active:scale-[0.97]"
         >
           <Camera size={16} />
           카메라 촬영
@@ -145,7 +150,7 @@ export function SheetPhotoInput({
           aria-expanded={showGalleryOptions}
           aria-controls={galleryOptionsId}
           onClick={() => setShowGalleryOptions((open) => !open)}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-white px-2 py-2.5 text-center text-[13px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97]"
+          className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg px-2 py-2.5 text-center text-[13px] font-bold transition-transform active:scale-[0.97]"
         >
           <Images size={16} className="shrink-0" />
           사진 여러 장 올리기
@@ -164,7 +169,7 @@ export function SheetPhotoInput({
                   galleryButtonRef.current?.focus();
                   galleryRef.current?.click();
                 }}
-                className="min-h-11 rounded-lg bg-white px-2 py-2 text-[13px] font-semibold text-blue-700 ring-1 ring-blue-200 hover:bg-blue-50"
+                className="cad-btn-secondary min-h-11 rounded-lg px-2 py-2 text-[13px] font-bold hover:brightness-[0.99]"
               >
                 {label}
               </button>
@@ -172,11 +177,15 @@ export function SheetPhotoInput({
           </div>
         )}
       </div>
+      </>
+      )}
 
       {photos.length === 0 ? (
-        <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-          올리기 버튼에서 사진을 여러 장 선택할 수 있습니다.
-        </p>
+        !captureMode && (
+          <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
+            올리기 버튼에서 사진을 여러 장 선택할 수 있습니다.
+          </p>
+        )
       ) : (
         <div className="mt-2.5 -mx-0.5 flex gap-2 overflow-x-auto pb-1">
           {photos.map((p) => {
@@ -193,7 +202,7 @@ export function SheetPhotoInput({
                   <button
                     type="button"
                     onClick={() => onRemove(p.id)}
-                    className="absolute -right-1 -top-1 rounded-full bg-white p-1 text-slate-500 shadow ring-1 ring-slate-200 transition-colors hover:text-red-600 disabled:opacity-40"
+                    className="absolute -right-1 -top-1 rounded-full bg-white p-1 text-slate-500 shadow ring-1 ring-slate-200 transition-colors hover:text-red-600 disabled:opacity-40 capture-hide"
                     aria-label={`${p.fileName} 사진 삭제`}
                     disabled={busy}
                   >
@@ -233,17 +242,19 @@ export function SheetPhotoInput({
       )}
 
       {/* AI 자동 채우기 */}
+      {!captureMode && (
       <button
         type="button"
         onClick={runAi}
         disabled={busy || detectingTags}
-        className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-[13.5px] font-semibold text-white shadow-sm shadow-blue-600/25 transition-transform active:scale-[0.98] disabled:cursor-wait disabled:from-indigo-400 disabled:to-blue-400"
+        className="cad-btn-primary mt-2.5 flex w-full items-center justify-center gap-2 rounded-lg py-3 text-[13.5px] font-bold transition-transform active:scale-[0.98] disabled:cursor-wait disabled:opacity-60"
       >
         {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />}
         {buttonLabel}
       </button>
+      )}
 
-      <div className="mt-1.5 text-[11px] leading-snug text-slate-400">
+      <div className="mt-1.5 text-[11px] leading-snug text-slate-400 capture-hide">
         사진 속 화면을 읽어 조건표의 <span className="font-semibold text-slate-500">빈 칸만</span> 채웁니다
       </div>
 

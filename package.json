@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.57.4",
+    "html-to-image": "^1.11.13",
     "jszip": "^3.10.2",
     "lucide-react": "^0.446.0",
     "pptxgenjs": "^4.0.1",

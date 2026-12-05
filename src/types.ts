@@ -127,8 +127,28 @@ export interface ReportPhoto {
   action: string;
 }
 
-export type TryStage = 'T1' | 'T2' | 'T3' | 'T4' | 'T5';
+/**
+ * 트라이 차수는 T1~T999까지. 화면에서는 T1~T5 빠른 버튼을 쓰고,
+ * 그 이상은 직접 입력한다. 값은 항상 'T' + 1~999 사이 정수로 정규화해 둔다.
+ */
+export type TryStage = string;
 export const TRY_STAGES: TryStage[] = ['T1', 'T2', 'T3', 'T4', 'T5'];
+export const TRY_STAGE_MIN = 1;
+export const TRY_STAGE_MAX = 999;
+
+/** 'T12' · 't12' · '12' → 'T12'. 범위를 벗어나거나 숫자가 아니면 null. */
+export function normalizeTryStage(input: string): TryStage | null {
+  const digits = input.trim().replace(/^t\s*/i, '');
+  if (!/^\d{1,3}$/.test(digits)) return null;
+  const n = Number(digits);
+  if (!Number.isInteger(n) || n < TRY_STAGE_MIN || n > TRY_STAGE_MAX) return null;
+  return `T${n}`;
+}
+
+/** 어디에 저장돼 있던 값이든 화면에 쓸 수 있는 차수로 돌려준다(잘못된 값은 'T1'). */
+export function toTryStage(value: unknown): TryStage {
+  return typeof value === 'string' ? normalizeTryStage(value) ?? 'T1' : 'T1';
+}
 
 export interface NamePlateInfo {
   modelName: string;

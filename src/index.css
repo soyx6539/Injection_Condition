@@ -2,21 +2,179 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --cad-cobalt: #1d4ed8;
+  --cad-cobalt-deep: #1e40af;
+  --cad-ink: #1e293b;
+  --cad-line: #cbd5e1;
+  --cad-line-soft: #dbe3ec;
+  --cad-silver-hi: #fbfcfe;
+  --cad-silver: #eef2f7;
+  --cad-silver-lo: #e4eaf2;
+}
+
 html {
   -webkit-text-size-adjust: 100%;
 }
 
 body {
-  @apply bg-slate-50 text-slate-900 antialiased;
+  @apply text-slate-900 antialiased;
+  background-color: #eef2f7;
   font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto,
     'Noto Sans KR', sans-serif;
   line-height: 1.5;
 }
 
+/* ── 클린 CAD 실버 배경: 은은한 블루프린트 미세 그리드 ───────────────── */
 .app-bg {
-  background:
-    radial-gradient(1200px 500px at 50% -10%, rgba(37, 99, 235, 0.07), transparent 60%),
-    theme('colors.slate.50');
+  background-color: #eef2f7;
+  background-image:
+    linear-gradient(rgba(29, 78, 216, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(29, 78, 216, 0.055) 1px, transparent 1px),
+    linear-gradient(180deg, #f4f7fb 0%, #e9eef5 100%);
+  background-size: 24px 24px, 24px 24px, 100% 100%;
+  background-position: -1px -1px, -1px -1px, 0 0;
+}
+
+/* ── 브러시드 알루미늄 메탈 플레이트 ───────────────────────────────── */
+.cad-metal {
+  background-color: #edf1f6;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(255, 255, 255, 0.55) 0 1px,
+      rgba(148, 163, 184, 0.14) 1px 2px,
+      rgba(255, 255, 255, 0) 2px 4px
+    ),
+    linear-gradient(180deg, #fcfdff 0%, #eaf0f6 55%, #dde4ee 100%);
+  border-bottom: 1px solid #94a3b8;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 1px 3px rgba(15, 23, 42, 0.1);
+}
+
+.cad-plate {
+  border: 1px solid var(--cad-cobalt-deep);
+  background-image: linear-gradient(180deg, #2f6bf0 0%, #1d4ed8 55%, #1a45c0 100%);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.35), 0 1px 3px rgba(29, 78, 216, 0.35);
+}
+
+.cad-chip {
+  border: 1px solid var(--cad-line);
+  background-image: linear-gradient(180deg, #ffffff 0%, #f1f5f9 100%);
+  color: #475569;
+}
+
+/* ── 카드/패널: 화이트~연실버 + 얇은 엔지니어링 테두리 + 모서리 미니 리벳 ── */
+.cad-card {
+  position: relative;
+  border-radius: 10px;
+  border: 1px solid var(--cad-line);
+  background-image: linear-gradient(180deg, #ffffff 0%, #fafcfe 100%);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05), inset 0 1px 0 #ffffff;
+}
+
+.cad-card::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    radial-gradient(circle at 9px 9px, #aab7c6 0 1.15px, #ffffff 1.15px 2px, rgba(148, 163, 184, 0.55) 2px 2.4px, transparent 2.4px),
+    radial-gradient(circle at calc(100% - 9px) 9px, #aab7c6 0 1.15px, #ffffff 1.15px 2px, rgba(148, 163, 184, 0.55) 2px 2.4px, transparent 2.4px),
+    radial-gradient(circle at 9px calc(100% - 9px), #aab7c6 0 1.15px, #ffffff 1.15px 2px, rgba(148, 163, 184, 0.55) 2px 2.4px, transparent 2.4px),
+    radial-gradient(circle at calc(100% - 9px) calc(100% - 9px), #aab7c6 0 1.15px, #ffffff 1.15px 2px, rgba(148, 163, 184, 0.55) 2px 2.4px, transparent 2.4px);
+}
+
+/* 리벳이 내용을 가리지 않도록 카드 안쪽 여백을 살짝 확보 */
+.cad-card > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* ── 탭: 활성 코발트 블루 / 비활성 밝은 메탈 실버 ───────────────────── */
+.cad-tab {
+  border: 1px solid var(--cad-line);
+  background-image: linear-gradient(180deg, #fbfcfe 0%, #e6ecf4 100%);
+  color: #475569;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9);
+}
+
+.cad-tab-active {
+  border: 1px solid var(--cad-cobalt-deep);
+  background-image: linear-gradient(180deg, #2f6bf0 0%, #1d4ed8 60%, #1a45c0 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 3px rgba(29, 78, 216, 0.3);
+}
+
+/* ── 버튼: 주요 액션 코발트 / 보조 액션 화이트 실버 테두리 ─────────── */
+.cad-btn-primary {
+  border: 1px solid var(--cad-cobalt-deep);
+  background-image: linear-gradient(180deg, #2f6bf0 0%, #1d4ed8 60%, #1a45c0 100%);
+  color: #ffffff;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.3), 0 1px 2px rgba(29, 78, 216, 0.28);
+}
+
+.cad-btn-secondary {
+  border: 1px solid var(--cad-line);
+  background-image: linear-gradient(180deg, #ffffff 0%, #f3f6fa 100%);
+  color: #1d4ed8;
+  box-shadow: inset 0 1px 0 #ffffff, 0 1px 1px rgba(15, 23, 42, 0.04);
+}
+
+/* ── 입력 칸: 연실버 인셋 ─────────────────────────────────────────── */
+.cad-field {
+  background-image: linear-gradient(180deg, #f4f7fb 0%, #f8fafc 100%);
+  border: 1px solid var(--cad-line-soft);
+}
+
+/* ── 표: 짙은 슬레이트 헤더 + tabular-nums ─────────────────────────── */
+.cad-table thead tr {
+  background-image: linear-gradient(180deg, #eef3f9 0%, #e3eaf3 100%);
+  border-top: 1px solid #cbd5e1;
+  border-bottom: 1px solid #94a3b8;
+}
+
+.cad-table th {
+  color: var(--cad-ink);
+  font-weight: 700;
+  letter-spacing: 0.01em;
+}
+
+.cad-table td,
+.cad-table th {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.cad-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.cad-mono {
+  font-family: ui-monospace, 'SFMono-Regular', 'Roboto Mono', 'Menlo', 'Consolas', monospace;
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+/* Total C/T: 인셋 디지털 창 느낌 */
+.cad-readout {
+  border: 1px solid #b8c4d4;
+  background-image: linear-gradient(180deg, #f2f6fb 0%, #e7edf5 100%);
+  box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.08);
+}
+
+/* ── 이미지 저장용 캡처 모드 ──────────────────────────────────────── */
+.capture-mode {
+  background-color: #ffffff;
+}
+
+.capture-mode .overflow-x-auto {
+  overflow: visible !important;
+}
+
+.capture-mode .capture-hide {
+  display: none !important;
 }
 
 @media (min-width: 640px) {
@@ -56,6 +214,10 @@ body {
   main {
     max-width: 100% !important;
     padding: 0 !important;
+  }
+
+  .cad-card::after {
+    display: none !important;
   }
 
   .report-sheet {

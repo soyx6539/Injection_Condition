@@ -6,9 +6,18 @@ interface EditableCellProps {
   formatDisplay?: (value: string) => string;
   align?: 'left' | 'center' | 'right';
   width?: string;
+  /** 'display'는 Total C/T처럼 크게 보여 주는 수치 창에 쓴다. */
+  variant?: 'cell' | 'display';
 }
 
-export function EditableCellText({ value, onChange, formatDisplay, align = 'center', width = 'w-full' }: EditableCellProps) {
+export function EditableCellText({
+  value,
+  onChange,
+  formatDisplay,
+  align = 'center',
+  width = 'w-full',
+  variant = 'cell',
+}: EditableCellProps) {
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(value);
 
@@ -16,6 +25,14 @@ export function EditableCellText({ value, onChange, formatDisplay, align = 'cent
     setEditing(false);
     if (draft !== value) onChange(draft);
   };
+
+  const alignClass = align === 'left' ? 'text-left' : align === 'right' ? 'text-right' : 'text-center';
+  const displayClass = variant === 'display'
+    ? `cad-mono rounded px-1 text-[17px] font-bold tracking-[0.06em] text-[#1E293B] ${alignClass}`
+    : `truncate rounded-md px-1.5 py-1 text-[12px] text-slate-800 ${alignClass}`;
+  const inputClass = variant === 'display'
+    ? 'cad-mono border border-[#1D4ED8] bg-white px-1 text-[17px] font-bold text-[#1E293B] outline-none ring-2 ring-[#dbe6ff]'
+    : 'border border-[#1D4ED8] bg-white px-1.5 py-1 text-[12px] text-slate-900 outline-none ring-2 ring-[#dbe6ff]';
 
   if (editing) {
     return (
@@ -33,7 +50,7 @@ export function EditableCellText({ value, onChange, formatDisplay, align = 'cent
           }
         }}
         inputMode="text"
-        className={`min-w-0 rounded-md border border-blue-500 bg-white px-1.5 py-1 text-[12px] text-blue-900 outline-none ring-2 ring-blue-100 ${width}`}
+        className={`min-w-0 rounded-md ${inputClass} ${width}`}
       />
     );
   }
@@ -46,7 +63,7 @@ export function EditableCellText({ value, onChange, formatDisplay, align = 'cent
         setDraft(value);
         setEditing(true);
       }}
-      className={`min-w-0 truncate rounded-md px-1.5 py-1 text-[12px] text-slate-800 transition-colors hover:bg-blue-50 active:bg-blue-100 ${width}`}
+      className={`min-w-0 transition-colors hover:bg-blue-50 active:bg-blue-100 ${displayClass} ${width}`}
       title="탭해서 수정"
     >
       {displayValue || <span className="text-slate-300">—</span>}
@@ -58,7 +75,7 @@ type RowCellProps = Pick<EditableCellProps, 'value' | 'onChange'>;
 
 export function RowCell({ value, onChange }: RowCellProps) {
   return (
-    <td className="border-b border-slate-100 p-0">
+    <td className="border-b border-[#e6ecf3] p-0">
       <EditableCellText value={value} onChange={onChange} />
     </td>
   );

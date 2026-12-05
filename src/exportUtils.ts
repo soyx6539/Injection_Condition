@@ -76,7 +76,7 @@ function fileNamePart(value: string): string {
   return value.trim().replace(/[\p{Cc}<>:"/\\|?*]/gu, '-').replace(/[. ]+$/, '');
 }
 
-export function getExcelFileName(sheet: InjectionSheet, namePlate: NamePlateInfo, date = new Date()) {
+function fileDateStamp(date: Date) {
   const dateParts = new Intl.DateTimeFormat('ko-KR', {
     timeZone: 'Asia/Seoul',
     year: '2-digit',
@@ -84,10 +84,35 @@ export function getExcelFileName(sheet: InjectionSheet, namePlate: NamePlateInfo
     day: '2-digit',
   }).formatToParts(date);
   const { year, month, day } = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
+  return `${year}${month}${day}`;
+}
+
+/** 파일명 공통 뼈대: (날짜)_모델명_품명_Code-No._T{차수} */
+function fileNameBase(sheet: InjectionSheet, namePlate: NamePlateInfo, tryStage: string, date: Date) {
   const model = fileNamePart(namePlate.modelName) || '모델미지정';
   const part = fileNamePart(namePlate.partName) || '파트미지정';
   const code = fileNamePart(namePlate.codeNo) || fileNamePart(sheet.basic.mold.v) || '코드미지정';
-  return `(${year}${month}${day})_${model}_${part}_${code}.xlsx`;
+  const stage = fileNamePart(tryStage) || 'T1';
+  return `(${fileDateStamp(date)})_${model}_${part}_${code}_${stage}`;
+}
+
+export function getExcelFileName(
+  sheet: InjectionSheet,
+  namePlate: NamePlateInfo,
+  tryStage = 'T1',
+  date = new Date(),
+) {
+  return `${fileNameBase(sheet, namePlate, tryStage, date)}.xlsx`;
+}
+
+/** 화면을 그대로 찍은 PNG 파일명. 엑셀과 같은 규칙에 확장자만 .png */
+export function getImageFileName(
+  sheet: InjectionSheet,
+  namePlate: NamePlateInfo,
+  tryStage = 'T1',
+  date = new Date(),
+) {
+  return `${fileNameBase(sheet, namePlate, tryStage, date)}.png`;
 }
 
 /** 화면의 조건표·명판 정보로 실제 .xlsx 파일(File)을 만든다. 저장/공유가 같은 파일을 쓰도록 한 곳에서 만든다. */
@@ -97,8 +122,13 @@ export type ExcelFile = {
   blob: Blob;
 };
 
-export async function createExcelFile(sheet: InjectionSheet, namePlate: NamePlateInfo, date = new Date()): Promise<ExcelFile> {
-  const fileName = getExcelFileName(sheet, namePlate, date);
+export async function createExcelFile(
+  sheet: InjectionSheet,
+  namePlate: NamePlateInfo,
+  tryStage = 'T1',
+  date = new Date(),
+): Promise<ExcelFile> {
+  const fileName = getExcelFileName(sheet, namePlate, tryStage, date);
   const blob = await createSheetWorkbook(sheetRows(sheet, excelMeasurement));
   const file = new File([blob], fileName, { type: XLSX_MIME });
   return { file, fileName, blob };
@@ -134,14 +164,24 @@ function triggerDownload(file: File) {
  * - 안드로이드·인앱 웹뷰처럼 showSaveFilePicker가 있으나 실패하는 환경(TypeError·NotAllowedError·SecurityError 등)은
  *   예외로 중단하지 않고 일반 <a download> 다운로드로 내려간다(저장 후 공유 버튼이 잠기지 않도록).
  */
-export async function downloadExcel(excel: ExcelFile): Promise<'saved' | 'downloaded' | 'cancelled'> {
+export type SaveOutcome = 'saved' | 'downloaded' | 'cancelled';
+
+/**
+ * 파일을 기기에 저장한다. 지원하는 브라우저는 저장 위치를 고르는 창을 띄우고,
+ * 미지원·차단 환경(안드로이드 크롬·인앱 웹뷰 등)은 일반 다운로드로 내려간다.
+ */
+export async function saveFileWithPicker(
+  file: File,
+  description: string,
+  accept: Record<string, string[]>,
+): Promise<SaveOutcome> {
   const browser = window as SavePickerWindow;
   let handle: FileSystemFileHandle | undefined;
   if (typeof browser.showSaveFilePicker === 'function') {
     try {
       handle = await browser.showSaveFilePicker({
-        suggestedName: excel.fileName,
-        types: [{ description: 'Excel 통합 문서', accept: { [XLSX_MIME]: ['.xlsx'] } }],
+        suggestedName: file.name,
+        types: [{ description, accept }],
       });
     } catch (error) {
       if (isAbortError(error)) return 'cancelled';
@@ -153,7 +193,7 @@ export async function downloadExcel(excel: ExcelFile): Promise<'saved' | 'downlo
     try {
       const writable = await handle.createWritable();
       try {
-        await writable.write(excel.blob);
+        await writable.write(file);
         await writable.close();
       } catch (error) {
         await writable.abort().catch(() => undefined);
@@ -165,8 +205,12 @@ export async function downloadExcel(excel: ExcelFile): Promise<'saved' | 'downlo
     }
   }
 
-  triggerDownload(excel.file);
+  triggerDownload(file);
   return 'downloaded';
+}
+
+export async function downloadExcel(excel: ExcelFile): Promise<SaveOutcome> {
+  return saveFileWithPicker(excel.file, 'Excel 통합 문서', { [XLSX_MIME]: ['.xlsx'] });
 }
 
 export function buildMailSummary(sheet: InjectionSheet): string {
@@ -245,11 +289,10 @@ export type MailOutcome = 'shared' | 'text' | 'cancelled';
 export async function openMail(
   sheet: InjectionSheet,
   namePlate: NamePlateInfo,
-  ready?: ExcelFile,
+  ready: ExcelFile,
 ): Promise<MailOutcome> {
   const text = buildMailSummary(sheet);
-
-  const excel = ready ?? (await createExcelFile(sheet, namePlate));
+  const excel = ready;
   const title = `${excel.fileName.replace(/\.xlsx$/i, '')} 사출 조건`;
   if (canShareExcelFile(excel.file)) {
     try {
@@ -272,12 +315,11 @@ export type ShareOutcome = 'shared' | 'text' | 'copied' | 'cancelled';
 export async function shareSheet(
   sheet: InjectionSheet,
   namePlate: NamePlateInfo,
-  ready?: ExcelFile,
+  ready: ExcelFile,
 ): Promise<ShareOutcome> {
   const text = buildMailSummary(sheet);
   const nav = navigator as ShareNavigator;
-
-  const excel = ready ?? (await createExcelFile(sheet, namePlate));
+  const excel = ready;
   const title = `${excel.fileName.replace(/\.xlsx$/i, '')} 사출 조건`;
   if (canShareExcelFile(excel.file)) {
     try {
@@ -321,6 +363,7 @@ export function resolveMailAttachFileName(
   saved: ExcelFile | null | undefined,
   sheet: InjectionSheet,
   namePlate: NamePlateInfo,
+  tryStage: string,
 ): string {
-  return saved?.fileName ?? getExcelFileName(sheet, namePlate);
+  return saved?.fileName ?? getExcelFileName(sheet, namePlate, tryStage);
 }
