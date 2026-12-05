@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { History, FileText } from 'lucide-react';
+import { History, FileText, CalendarDays } from 'lucide-react';
 import type { InjectionSheet, ReportPhoto, TryStage } from '../types';
 import { TRY_STAGES } from '../types';
-import { buildConditionSummary, buildReportText, copyReportText, openReportMail, printReport, shareReport, SEVERITY_ORDER } from '../reportUtils';
+import { buildReportText, copyReportText, openReportMail, printReport, shareReport, SEVERITY_ORDER } from '../reportUtils';
 import { DefectPhotoInput } from './DefectPhotoInput';
+import { TrialStagePicker } from './TrialStagePicker';
 import { ExportButtons } from './ExportButtons';
 import { ReportHistoryPanel } from './ReportHistoryPanel';
 import { deleteReportHistory, getAiKey, loadReportHistory, parseStoredReport, saveReportHistory, type TrialHistoryEntry } from '../storage';
@@ -30,7 +31,6 @@ export function TrialReportView({ sheet, showToast }: Props) {
   const resin = sheet.basic.resin.v.trim();
   const aiConnected = Boolean(getAiKey());
 
-  const conditionSummary = useMemo(() => buildConditionSummary(sheet), [sheet]);
   const report = { mold, resin, tryStage, date, photos };
 
   const addFiles = (files: FileList) => {
@@ -135,25 +135,15 @@ export function TrialReportView({ sheet, showToast }: Props) {
             <div className="text-[11px] font-medium text-slate-500">수지 (자동 연동)</div>
             <div className="text-[14px] font-bold text-slate-800">{resin || '—'}</div>
           </div>
-          <div className="col-span-2 rounded-xl bg-slate-50 px-3 py-2 print:hidden">
-            <div className="mb-1 text-[11px] font-medium text-slate-500">트라이 차수</div>
-            <div className="grid grid-cols-5 gap-1">
-              {TRY_STAGES.map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTryStage(t)}
-                  className={`rounded-lg py-1.5 text-[12px] font-bold transition-colors ${
-                    tryStage === t ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-500 ring-1 ring-slate-200'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          </div>
+          <TrialStagePicker
+            tryStage={tryStage}
+            onChange={setTryStage}
+          />
           <div className="rounded-xl bg-slate-50 px-3 py-2 print:hidden">
-            <div className="text-[11px] font-medium text-slate-500">작성일</div>
+            <div className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-500">
+              <CalendarDays size={12} />
+              작성일
+            </div>
             <input
               type="date"
               value={date}
@@ -162,20 +152,8 @@ export function TrialReportView({ sheet, showToast }: Props) {
             />
           </div>
           <div className="col-span-2 hidden rounded-xl bg-slate-50 px-3 py-2 print:block">
-            <div className="text-[11px] font-medium text-slate-500">작성일</div>
-            <div className="text-[13px] font-semibold text-slate-800">{date || '—'}</div>
-          </div>
-        </div>
-
-        <div className="mt-3 rounded-xl border border-blue-100 bg-blue-50/60 p-3">
-          <div className="mb-2 text-[12px] font-bold text-blue-800">핵심 사출조건 (사출조건표 자동 연동)</div>
-          <div className="grid grid-cols-2 gap-x-3 gap-y-1.5">
-            {conditionSummary.map((l) => (
-              <div key={l.label} className="flex items-baseline justify-between gap-2 border-b border-blue-100/70 pb-1">
-                <span className="shrink-0 text-[11px] text-slate-500">{l.label}</span>
-                <span className="truncate text-[12px] font-semibold text-slate-800">{l.value}</span>
-              </div>
-            ))}
+            <div className="text-[11px] font-medium text-slate-500">트라이 차수 / 작성일</div>
+            <div className="text-[13px] font-semibold text-slate-800">{tryStage} / {date || '—'}</div>
           </div>
         </div>
       </div>
