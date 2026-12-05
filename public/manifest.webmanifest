@@ -2,23 +2,24 @@
   "name": "사출조건 스냅",
   "short_name": "사출조건",
   "description": "사출기 모니터와 핫러너 컨트롤러 사진으로 사출조건표를 자동 정리하는 앱",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#f8fafc",
   "theme_color": "#2563eb",
   "icons": [
     {
-      "src": "/icon-192.webp",
+      "src": "icon-192.webp",
       "sizes": "192x192",
       "type": "image/webp",
       "purpose": "any maskable"
     },
     {
-      "src": "/icon-512.webp",
+      "src": "icon-512.webp",
       "sizes": "512x512",
       "type": "image/webp",
       "purpose": "any maskable"
     }
-  ]
+  ],
+  "scope": "./"
 }
