@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
 import { History, FileText, CalendarDays, Presentation } from 'lucide-react';
-import type { InjectionSheet, ReportPhoto, TryStage } from '../types';
+import type { InjectionSheet, NamePlateInfo, ReportPhoto, TryStage } from '../types';
 import { TRY_STAGES } from '../types';
 import { buildReportText, copyReportText, openReportMail, printReport, shareReport, SEVERITY_ORDER } from '../reportUtils';
 import { DefectPhotoInput } from './DefectPhotoInput';
+import { NamePlateScanner } from './NamePlateScanner';
 import { TrialStagePicker } from './TrialStagePicker';
 import { ExportButtons } from './ExportButtons';
 import { ReportHistoryPanel } from './ReportHistoryPanel';
@@ -12,6 +13,8 @@ import { downloadReportPptx } from '../pptxExport';
 
 interface Props {
   sheet: InjectionSheet;
+  namePlate: NamePlateInfo;
+  onNamePlateChange: (info: NamePlateInfo) => void;
   showToast: (msg: string) => void;
 }
 
@@ -21,10 +24,7 @@ function severityBadgeClass(s: ReportPhoto['severity']): string {
   return 'bg-emerald-100 text-emerald-700';
 }
 
-export function TrialReportView({ sheet, showToast }: Props) {
-  const [modelName, setModelName] = useState('');
-  const [partName, setPartName] = useState('');
-  const [codeNo, setCodeNo] = useState(sheet.basic.mold.v.trim());
+export function TrialReportView({ sheet, namePlate, onNamePlateChange, showToast }: Props) {
   const [tryStage, setTryStage] = useState<TryStage>('T1');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [photos, setPhotos] = useState<ReportPhoto[]>([]);
@@ -34,6 +34,9 @@ export function TrialReportView({ sheet, showToast }: Props) {
   const mold = sheet.basic.mold.v.trim() || '금형 미지정';
   const resin = sheet.basic.resin.v.trim();
   const aiConnected = Boolean(getAiKey());
+  const modelName = namePlate.modelName;
+  const partName = namePlate.partName;
+  const codeNo = namePlate.codeNo || sheet.basic.mold.v.trim();
 
   const report = { mold, resin, modelName, partName, codeNo, tryStage, date, photos };
 
@@ -163,7 +166,7 @@ export function TrialReportView({ sheet, showToast }: Props) {
             <input
               type="text"
               value={modelName}
-              onChange={(e) => setModelName(e.target.value)}
+              onChange={(e) => onNamePlateChange({ ...namePlate, modelName: e.target.value })}
               placeholder="모델명 입력"
               className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
             />
@@ -173,7 +176,7 @@ export function TrialReportView({ sheet, showToast }: Props) {
             <input
               type="text"
               value={partName}
-              onChange={(e) => setPartName(e.target.value)}
+              onChange={(e) => onNamePlateChange({ ...namePlate, partName: e.target.value })}
               placeholder="품명 입력"
               className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
             />
@@ -187,7 +190,7 @@ export function TrialReportView({ sheet, showToast }: Props) {
             <input
               type="text"
               value={codeNo}
-              onChange={(e) => setCodeNo(e.target.value)}
+              onChange={(e) => onNamePlateChange({ ...namePlate, codeNo: e.target.value })}
               placeholder="Code-No. 입력"
               className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
             />
@@ -270,7 +273,7 @@ export function TrialReportView({ sheet, showToast }: Props) {
       </button>
 
       <ExportButtons
-        title={`보고서 이력에 저장 (금형·차수별)`}
+        title="보고서 이력에 저장 (금형·차수별)"
         text="보고서 이력 저장"
         onDownload={handleSave}
         onMail={() => openReportMail(report, sheet)}
@@ -282,6 +285,8 @@ export function TrialReportView({ sheet, showToast }: Props) {
         onPrint={printReport}
       />
 
+      <NamePlateScanner value={{ modelName, partName, codeNo }} onChange={onNamePlateChange} showToast={showToast} />
+
       <ReportHistoryPanel
         open={historyOpen}
         entries={history}
@@ -291,9 +296,11 @@ export function TrialReportView({ sheet, showToast }: Props) {
           if (stored) {
             setTryStage((TRY_STAGES as string[]).includes(stored.tryStage) ? (stored.tryStage as TryStage) : 'T1');
             setDate(stored.date || new Date().toISOString().slice(0, 10));
-            setModelName(stored.modelName || '');
-            setPartName(stored.partName || '');
-            setCodeNo(stored.codeNo || '');
+            onNamePlateChange({
+              modelName: stored.modelName || '',
+              partName: stored.partName || '',
+              codeNo: stored.codeNo || '',
+            });
             setPhotos(stored.photos || []);
             showToast(`${e.mold} (${e.tryStage}) 보고서를 불러왔습니다`);
           } else {

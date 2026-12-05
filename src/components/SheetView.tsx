@@ -1,10 +1,19 @@
 import { useState } from 'react';
-import type { InjectionSheet } from '../types';
+import type { InjectionSheet, NamePlateInfo } from '../types';
 import { EditableCellText, RowCell } from './EditableCell';
 import { CollapsibleSection } from './CollapsibleSection';
 import { Info, Syringe, Scale, Thermometer, DoorOpen, Flame } from 'lucide-react';
+import { NamePlateScanner } from './NamePlateScanner';
 
 interface Props {
+  sheet: InjectionSheet;
+  update: (fn: (draft: InjectionSheet) => void) => void;
+  namePlate: NamePlateInfo;
+  onNamePlateChange: (info: NamePlateInfo) => void;
+  showToast: (message: string) => void;
+}
+
+interface HotRunnerProps {
   sheet: InjectionSheet;
   update: (fn: (draft: InjectionSheet) => void) => void;
 }
@@ -17,7 +26,7 @@ function Th({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SheetView({ sheet, update }: Props) {
+export function SheetView({ sheet, update, namePlate, onNamePlateChange, showToast }: Props) {
   return (
     <div className="space-y-3">
       <CollapsibleSection title="기본정보" icon={<Info size={18} className="text-blue-600" />} defaultOpen>
@@ -186,11 +195,12 @@ export function SheetView({ sheet, update }: Props) {
       </CollapsibleSection>
 
       <HotRunnerSection sheet={sheet} update={update} />
+      <NamePlateScanner value={namePlate} onChange={onNamePlateChange} showToast={showToast} />
     </div>
   );
 }
 
-function HotRunnerSection({ sheet, update }: Props) {
+function HotRunnerSection({ sheet, update }: HotRunnerProps) {
   const [showUnused, setShowUnused] = useState(false);
   const used = sheet.hotRunner.filter((z) => z.used.v === '사용');
   const unused = sheet.hotRunner.filter((z) => z.used.v !== '사용');

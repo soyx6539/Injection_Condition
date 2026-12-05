@@ -1,0 +1,184 @@
+import { useRef, useState } from 'react';
+import { Camera, CheckCircle2, LoaderCircle, ScanLine } from 'lucide-react';
+import type { NamePlateInfo } from '../types';
+import { getAiKey, getAiProvider } from '../storage';
+
+interface Props {
+  value: NamePlateInfo;
+  onChange: (info: NamePlateInfo) => void;
+  showToast: (message: string) => void;
+}
+
+interface AiResponse {
+  modelName?: unknown;
+  partName?: unknown;
+  codeNo?: unknown;
+  model_name?: unknown;
+  part_name?: unknown;
+  code_no?: unknown;
+}
+
+function parseJsonText(text: string): AiResponse {
+  const cleaned = text.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '').trim();
+  const match = cleaned.match(/\{[\s\S]*\}/);
+  if (!match) throw new Error('인식 결과를 읽을 수 없습니다');
+  const parsed: unknown = JSON.parse(match[0]);
+  if (!parsed || typeof parsed !== 'object') throw new Error('인식 결과 형식이 올바르지 않습니다');
+  return parsed as AiResponse;
+}
+
+function textValue(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function normalizeResult(result: AiResponse): NamePlateInfo {
+  return {
+    modelName: textValue(result.modelName) || textValue(result.model_name),
+    partName: textValue(result.partName) || textValue(result.part_name),
+    codeNo: textValue(result.codeNo) || textValue(result.code_no),
+  };
+}
+
+async function recognizeWithGemini(dataUrl: string, mimeType: string, key: string): Promise<NamePlateInfo> {
+  const base64 = dataUrl.split(',')[1] || '';
+  const response = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [{
+          parts: [
+            {
+              text: '이 이미지는 사출금형 제품의 name plate입니다. 글자를 확대해서 읽고 다음 JSON만 반환하세요. 키는 modelName, partName, codeNo이며, 읽을 수 없는 값은 빈 문자열로 하세요. 설명이나 마크다운은 쓰지 마세요.',
+            },
+            { inlineData: { mimeType, data: base64 } },
+          ],
+        }],
+        generationConfig: { responseMimeType: 'application/json' },
+      }),
+    }
+  );
+  if (!response.ok) throw new Error('Gemini 인식 요청에 실패했습니다');
+  const data: unknown = await response.json();
+  const text = (((data as { candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }> }).candidates?.[0]?.content?.parts) || [])
+    .map((part) => part.text || '')
+    .join('');
+  return normalizeResult(parseJsonText(text));
+}
+
+async function recognizeWithOpenAi(dataUrl: string, key: string): Promise<NamePlateInfo> {
+  const response = await fetch('https://api.openai.com/v1/chat/completions', {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${key}`,
+    },
+    body: JSON.stringify({
+      model: 'gpt-4o-mini',
+      response_format: { type: 'json_object' },
+      messages: [{
+        role: 'user',
+        content: [
+          {
+            type: 'text',
+            text: '이 이미지는 사출금형 제품의 name plate입니다. 글자를 읽고 modelName, partName, codeNo 세 키를 가진 JSON만 반환하세요. 읽을 수 없는 값은 빈 문자열로 하세요.',
+          },
+          { type: 'image_url', image_url: { url: dataUrl, detail: 'high' } },
+        ],
+      }],
+    }),
+  });
+  if (!response.ok) throw new Error('OpenAI 인식 요청에 실패했습니다');
+  const data: unknown = await response.json();
+  const text = (data as { choices?: Array<{ message?: { content?: string } }> }).choices?.[0]?.message?.content || '';
+  return normalizeResult(parseJsonText(text));
+}
+
+export function NamePlateScanner({ value, onChange, showToast }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState('');
+  const [status, setStatus] = useState('');
+
+  const handleFile = (file: File) => {
+    if (!file.type.startsWith('image/')) {
+      showToast('이미지 파일을 선택해 주세요');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = async () => {
+      const dataUrl = String(reader.result);
+      setPreview(dataUrl);
+      const key = getAiKey();
+      if (!key) {
+        setStatus('AI 키 설정 필요');
+        showToast('우측 상단 설정에서 Vision AI 키를 먼저 저장해 주세요');
+        return;
+      }
+      setBusy(true);
+      setStatus('name plate 인식 중...');
+      try {
+        const result = getAiProvider() === 'openai'
+          ? await recognizeWithOpenAi(dataUrl, key)
+          : await recognizeWithGemini(dataUrl, file.type, key);
+        const merged: NamePlateInfo = {
+          modelName: result.modelName || value.modelName,
+          partName: result.partName || value.partName,
+          codeNo: result.codeNo || value.codeNo,
+        };
+        onChange(merged);
+        setStatus('인식 완료');
+        showToast('name plate 정보를 자동 입력했습니다');
+      } catch (error) {
+        console.error(error);
+        setStatus('인식 실패');
+        showToast('name plate를 읽지 못했습니다. 사진을 다시 촬영해 주세요');
+      } finally {
+        setBusy(false);
+      }
+    };
+    reader.readAsDataURL(file);
+  };
+
+  return (
+    <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5">
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) handleFile(file);
+          event.target.value = '';
+        }}
+      />
+      <button
+        type="button"
+        onClick={() => inputRef.current?.click()}
+        disabled={busy}
+        className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-[14px] font-semibold text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700 disabled:cursor-wait disabled:bg-blue-400"
+      >
+        {busy ? <LoaderCircle size={18} className="animate-spin" /> : <Camera size={18} />}
+        {busy ? 'name plate 인식 중...' : 'name plate 사진 촬영'}
+      </button>
+      <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-blue-700">
+        <span className="flex items-center gap-1">
+          <ScanLine size={13} />
+          촬영한 명판에서 모델명·품명·Code-No. 자동 입력
+        </span>
+        {status && (
+          <span className="flex shrink-0 items-center gap-1 font-semibold">
+            {status === '인식 완료' && <CheckCircle2 size={13} />}
+            {status}
+          </span>
+        )}
+      </div>
+      {preview && (
+        <img src={preview} alt="촬영한 name plate" className="mt-2.5 h-20 w-full rounded-lg object-contain bg-white" />
+      )}
+    </div>
+  );
+}

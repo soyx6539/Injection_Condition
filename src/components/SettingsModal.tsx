@@ -43,7 +43,7 @@ export function SettingsModal({ open, onClose, onSave }: Props) {
         </div>
 
         <p className="mb-4 text-[13px] leading-relaxed text-slate-500">
-          Vision AI로 사진 속 사출기 화면을 자동으로 읽어 조건표를 채울 수 있습니다. API 키는 이 폰의 브라우저에만 저장되며 외부로 전송되지 않습니다.
+          Vision AI로 사출기 화면과 name plate 사진을 읽어 조건표·보고서 정보를 채울 수 있습니다. 사진과 API 요청은 선택한 AI 제공업체로 전송되며, API 키는 이 폰의 브라우저에 저장됩니다.
         </p>
 
         <div className="mb-4 grid grid-cols-2 gap-2">

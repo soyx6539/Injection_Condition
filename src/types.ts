@@ -120,6 +120,12 @@ export interface ReportPhoto {
 export type TryStage = 'T1' | 'T2' | 'T3' | 'T4' | 'T5';
 export const TRY_STAGES: TryStage[] = ['T1', 'T2', 'T3', 'T4', 'T5'];
 
+export interface NamePlateInfo {
+  modelName: string;
+  partName: string;
+  codeNo: string;
+}
+
 export interface TrialReport {
   mold: string;
   resin: string;

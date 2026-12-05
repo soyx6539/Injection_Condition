@@ -40,8 +40,10 @@ function causeActionText(p: TrialReport['photos'][number]): string {
       .filter(Boolean)
       .map((l) => (l.startsWith('-') ? l : `- ${l}`))
       .join('\n');
-  const cause = p.cause.trim() ? bullet(p.cause) : '-';
-  const action = p.action.trim() ? bullet(p.action) : '-';
+  const causeText = p.cause || '';
+  const actionText = p.action || '';
+  const cause = causeText.trim() ? bullet(causeText) : '-';
+  const action = actionText.trim() ? bullet(actionText) : '-';
   return `▶ 원인\n${cause}\n▶ 대책\n${action}`;
 }
 

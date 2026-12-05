@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Settings, History, Download, Save, Mail, Share2, Camera, ClipboardCheck,
 } from 'lucide-react';
-import type { HistoryEntry, InjectionSheet } from './types';
+import type { HistoryEntry, InjectionSheet, NamePlateInfo } from './types';
 import { createSampleSheet, emptySheet } from './sampleData';
 import { downloadCsv, openMail, shareSheet } from './exportUtils';
 import {
@@ -18,6 +18,11 @@ export type Tab = 'sheet' | 'report';
 export default function App() {
   const [tab, setTab] = useState<Tab>('sheet');
   const [sheet, setSheet] = useState<InjectionSheet>(() => emptySheet());
+  const [namePlate, setNamePlate] = useState<NamePlateInfo>(() => ({
+    modelName: '',
+    partName: '',
+    codeNo: '',
+  }));
   const [aiConnected, setAiConnected] = useState(() => Boolean(getAiKey()));
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -165,11 +170,22 @@ export default function App() {
                 탭해서 수정
               </div>
             </div>
-            <SheetView sheet={sheet} update={updateSheet} />
+            <SheetView
+              sheet={sheet}
+              update={updateSheet}
+              namePlate={namePlate}
+              onNamePlateChange={setNamePlate}
+              showToast={showToast}
+            />
             {actionButtons}
           </>
         ) : (
-          <TrialReportView sheet={sheet} showToast={showToast} />
+          <TrialReportView
+            sheet={sheet}
+            namePlate={namePlate}
+            onNamePlateChange={setNamePlate}
+            showToast={showToast}
+          />
         )}
       </main>
 

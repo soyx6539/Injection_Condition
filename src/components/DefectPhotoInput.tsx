@@ -168,7 +168,7 @@ export function DefectPhotoInput({ photos, aiConnected, onAdd, onUpdate, onRemov
                 <div>
                   <div className="mb-1 text-[11px] font-semibold text-slate-500">원인 (여러 줄 입력, 각 줄이 글머리 기호로 표시됩니다)</div>
                   <textarea
-                    value={p.cause}
+                    value={p.cause || ''}
                     onChange={(e) => onUpdate(p.id, { cause: e.target.value })}
                     placeholder={"- 원인 내용"}
                     rows={3}
@@ -178,7 +178,7 @@ export function DefectPhotoInput({ photos, aiConnected, onAdd, onUpdate, onRemov
                 <div>
                   <div className="mb-1 text-[11px] font-semibold text-slate-500">대책 (여러 줄 입력, 각 줄이 글머리 기호로 표시됩니다)</div>
                   <textarea
-                    value={p.action}
+                    value={p.action || ''}
                     onChange={(e) => onUpdate(p.id, { action: e.target.value })}
                     placeholder={"- 대책 내용"}
                     rows={3}

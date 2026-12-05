@@ -49,6 +49,7 @@ export function buildReportText(report: TrialReport, sheet: InjectionSheet): str
   const L: string[] = [];
   L.push(`[시사출 보고서] ${report.mold || '금형 미지정'} (${report.tryStage})`);
   L.push(`작성일: ${report.date || '—'}`);
+  L.push(`모델명: ${report.modelName || '—'} / 품명: ${report.partName || '—'} / Code-No.: ${report.codeNo || '—'}`);
   L.push(`수지: ${report.resin || '—'}`);
   L.push('');
   L.push('■ 핵심 사출조건');
@@ -63,6 +64,8 @@ export function buildReportText(report: TrialReport, sheet: InjectionSheet): str
       L.push(`${i + 1}. [${p.severity}] ${defectLabel(p)}`);
       if (p.location.trim()) L.push(`   발생 위치: ${p.location}`);
       if (p.comment.trim()) L.push(`   코멘트: ${p.comment}`);
+      if ((p.cause || '').trim()) L.push(`   원인:\n${p.cause}`);
+      if ((p.action || '').trim()) L.push(`   대책:\n${p.action}`);
       if (p.request.trim()) L.push(`   개선 요청: ${p.request}`);
     });
   return L.join('\n');
