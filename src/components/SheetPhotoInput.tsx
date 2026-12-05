@@ -1,22 +1,87 @@
-import { useRef } from 'react';
-import { Camera, Images, X } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Camera, CheckCircle2, Images, LoaderCircle, Settings2, Sparkles, X } from 'lucide-react';
 import type { SheetPhoto, SheetPhotoTag } from '../types';
 import { SHEET_PHOTO_TAGS } from '../types';
+import { getAiKey, getAiProvider } from '../storage';
+import { extractSheetFromPhotos } from '../services/sheetVision';
+import { describeSummary, type FillSummary, type SheetPatch } from '../services/sheetPatch';
 
 interface Props {
   photos: SheetPhoto[];
   onAdd: (files: FileList) => void;
   onRemove: (id: string) => void;
   onRetag: (id: string, tag: SheetPhotoTag) => void;
+  /** AI가 읽은 값을 조건표에 병합하고, 몇 개가 채워졌는지 돌려준다 */
+  onAutoFill: (patch: SheetPatch) => FillSummary;
+  onOpenSettings: () => void;
+  aiConnected: boolean;
 }
+
+const STATUS_ERROR = '분석 실패';
 
 /**
  * 사출조건표 탭의 사출기·핫러너 모니터 사진 입력.
- * 사진 촬영(capture=environment)과 여러 장 업로드(갤러리/파일)를 둘 다 지원한다.
+ * 사진 촬영(capture=environment)과 여러 장 업로드(갤러리/파일)를 둘 다 지원하고,
+ * 모아 둔 사진을 Vision AI로 읽어 조건표를 자동으로 채운다.
  */
-export function SheetPhotoInput({ photos, onAdd, onRemove, onRetag }: Props) {
+export function SheetPhotoInput({
+  photos, onAdd, onRemove, onRetag, onAutoFill, onOpenSettings, aiConnected,
+}: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [status, setStatus] = useState('');
+  const [errorMsg, setErrorMsg] = useState('');
+  const [showKeyHint, setShowKeyHint] = useState(false);
+  const [lastRun, setLastRun] = useState<{ count: number; summary: FillSummary; at: string } | null>(null);
+
+  const runAi = async () => {
+    if (busy) return;
+    if (photos.length === 0) {
+      setStatus('사진을 먼저 추가해 주세요');
+      setErrorMsg('');
+      setShowKeyHint(false);
+      return;
+    }
+    const key = getAiKey();
+    if (!key) {
+      setShowKeyHint(true);
+      setStatus('AI 키 설정 필요');
+      setErrorMsg('');
+      return;
+    }
+    setBusy(true);
+    setShowKeyHint(false);
+    setErrorMsg('');
+    setStatus(`사진 ${photos.length}장 분석 중...`);
+    try {
+      const result = await extractSheetFromPhotos(photos, { provider: getAiProvider(), key });
+      const summary = onAutoFill(result.patch);
+      const at = new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' });
+      setLastRun({ count: result.photoCount, summary, at });
+      if (summary.total === 0) {
+        setStatus('읽은 값 없음');
+      } else if (summary.changed === 0) {
+        setStatus(`${summary.total}개 항목 확인 · 이미 반영됨`);
+      } else {
+        setStatus(`${summary.total}개 항목 자동 입력 완료`);
+      }
+    } catch (error) {
+      console.error(error);
+      const message = error instanceof Error ? error.message : '사진을 분석하지 못했습니다';
+      setStatus(STATUS_ERROR);
+      setErrorMsg(message);
+      if (/키/.test(message)) setShowKeyHint(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const buttonLabel = busy
+    ? `사진 ${photos.length}장 분석 중...`
+    : lastRun
+      ? 'AI로 조건표 다시 채우기'
+      : 'AI로 조건표 자동 채우기';
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-3 shadow-sm ring-1 ring-slate-100">
@@ -92,8 +157,9 @@ export function SheetPhotoInput({ photos, onAdd, onRemove, onRetag }: Props) {
                   <button
                     type="button"
                     onClick={() => onRemove(p.id)}
-                    className="absolute -right-1 -top-1 rounded-full bg-white p-1 text-slate-500 shadow ring-1 ring-slate-200 transition-colors hover:text-red-600"
+                    className="absolute -right-1 -top-1 rounded-full bg-white p-1 text-slate-500 shadow ring-1 ring-slate-200 transition-colors hover:text-red-600 disabled:opacity-40"
                     aria-label={`${p.fileName} 사진 삭제`}
+                    disabled={busy}
                   >
                     <X size={11} />
                   </button>
@@ -102,13 +168,76 @@ export function SheetPhotoInput({ photos, onAdd, onRemove, onRetag }: Props) {
                   type="button"
                   onClick={() => onRetag(p.id, nextTag)}
                   title="눌러서 구분을 바꿉니다"
-                  className="mt-1 w-full truncate rounded-full bg-blue-50 px-1 py-0.5 text-[10.5px] font-semibold text-blue-700 transition-colors hover:bg-blue-100"
+                  disabled={busy}
+                  className="mt-1 w-full truncate rounded-full bg-blue-50 px-1 py-0.5 text-[10.5px] font-semibold text-blue-700 transition-colors hover:bg-blue-100 disabled:opacity-50"
                 >
                   {p.tag}
                 </button>
               </div>
             );
           })}
+        </div>
+      )}
+
+      {/* AI 자동 채우기 */}
+      <button
+        type="button"
+        onClick={runAi}
+        disabled={busy}
+        className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 py-3 text-[13.5px] font-semibold text-white shadow-sm shadow-blue-600/25 transition-transform active:scale-[0.98] disabled:cursor-wait disabled:from-indigo-400 disabled:to-blue-400"
+      >
+        {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Sparkles size={17} />}
+        {buttonLabel}
+      </button>
+
+      <div className="mt-1.5 text-[11px] leading-snug text-slate-400">
+        사진 속 화면을 읽어 조건표의 <span className="font-semibold text-slate-500">빈 칸만</span> 채웁니다
+      </div>
+
+      {status && (
+        <div
+          className={`mt-1 flex items-center gap-1 text-[11.5px] font-semibold ${
+            status === STATUS_ERROR ? 'text-red-600' : 'text-blue-700'
+          }`}
+        >
+          {status.includes('완료') && <CheckCircle2 size={13} />}
+          {status}
+        </div>
+      )}
+
+      {errorMsg && !showKeyHint && (
+        <div className="mt-2 rounded-xl bg-red-50 px-3 py-2 text-[11.5px] leading-relaxed text-red-700 ring-1 ring-red-200">
+          {errorMsg}
+        </div>
+      )}
+
+      {lastRun && lastRun.summary.total > 0 && (
+        <div className="mt-2 rounded-xl bg-blue-50/70 px-3 py-2 text-[11px] leading-relaxed text-blue-800 ring-1 ring-blue-100">
+          <div className="font-semibold">
+            최근 분석 {lastRun.at} · 사진 {lastRun.count}장 · {lastRun.summary.total}개 항목 인식
+          </div>
+          <div className="mt-0.5 text-blue-700/90">{describeSummary(lastRun.summary)}</div>
+        </div>
+      )}
+
+      {(showKeyHint || !aiConnected) && (
+        <div className="mt-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[11.5px] leading-relaxed text-amber-800 ring-1 ring-amber-200">
+          <div className="font-semibold">
+            {aiConnected ? 'AI 키를 확인해 주세요' : 'Vision AI 키가 아직 없습니다'}
+          </div>
+          <div className="mt-0.5">
+            {aiConnected
+              ? errorMsg || '설정에 저장된 키가 유효한지 확인해 주세요.'
+              : 'Gemini 또는 OpenAI 키를 저장하면 사진을 읽어 조건표를 채울 수 있습니다.'}
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="mt-1.5 inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11.5px] font-semibold text-white"
+          >
+            <Settings2 size={13} />
+            설정 열기
+          </button>
         </div>
       )}
     </div>

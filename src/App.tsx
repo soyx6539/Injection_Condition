@@ -11,6 +11,7 @@ import {
 import { SheetView } from './components/SheetView';
 import { NamePlateScanner } from './components/NamePlateScanner';
 import { SheetPhotoInput } from './components/SheetPhotoInput';
+import { applySheetPatch, type FillSummary, type SheetPatch } from './services/sheetPatch';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryPanel } from './components/HistoryPanel';
 import { TrialReportView } from './components/TrialReportView';
@@ -85,6 +86,21 @@ export default function App() {
   const retagSheetPhoto = useCallback((id: string, tag: SheetPhotoTag) => {
     setSheetPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, tag } : p)));
   }, []);
+
+  /** 사진 AI가 읽은 값만 기존 조건표에 병합한다(빈 값은 기존 입력을 지우지 않음). */
+  const applyAiPatch = useCallback((patch: SheetPatch): FillSummary => {
+    const result = applySheetPatch(sheet, patch);
+    setSheet(result.sheet);
+    const { summary } = result;
+    if (summary.changed > 0) {
+      showToast(`AI가 ${summary.changed}개 항목을 조건표에 채웠습니다`);
+    } else if (summary.total > 0) {
+      showToast('이미 같은 값이 들어 있습니다');
+    } else {
+      showToast('사진에서 조건값을 찾지 못했습니다');
+    }
+    return summary;
+  }, [sheet, showToast]);
 
   const handleSave = () => {
     const next = saveHistoryEntry(sheet.basic.mold.v, sheet);
@@ -204,6 +220,9 @@ export default function App() {
                 onAdd={addSheetPhotos}
                 onRemove={removeSheetPhoto}
                 onRetag={retagSheetPhoto}
+                onAutoFill={applyAiPatch}
+                onOpenSettings={() => setSettingsOpen(true)}
+                aiConnected={aiConnected}
               />
             </div>
             <div className="mb-3 flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-slate-100">
