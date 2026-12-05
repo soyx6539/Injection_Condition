@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Settings, History, Download, Save, Mail, Share2, Camera, ClipboardCheck,
 } from 'lucide-react';
@@ -32,6 +32,12 @@ export default function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [toast, setToast] = useState('');
+
+  // AI 분석이 끝나는 사이에 사용자가 셀을 고쳐도 그 값을 잃지 않도록 최신 조건표를 들고 있는다.
+  const sheetRef = useRef(sheet);
+  useEffect(() => {
+    sheetRef.current = sheet;
+  }, [sheet]);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -89,7 +95,8 @@ export default function App() {
 
   /** 사진 AI가 읽은 값만 기존 조건표에 병합한다(빈 값은 기존 입력을 지우지 않음). */
   const applyAiPatch = useCallback((patch: SheetPatch): FillSummary => {
-    const result = applySheetPatch(sheet, patch);
+    const result = applySheetPatch(sheetRef.current, patch);
+    sheetRef.current = result.sheet;
     setSheet(result.sheet);
     const { summary } = result;
     if (summary.changed > 0) {
@@ -100,7 +107,7 @@ export default function App() {
       showToast('사진에서 조건값을 찾지 못했습니다');
     }
     return summary;
-  }, [sheet, showToast]);
+  }, [showToast]);
 
   const handleSave = () => {
     const next = saveHistoryEntry(sheet.basic.mold.v, sheet);
