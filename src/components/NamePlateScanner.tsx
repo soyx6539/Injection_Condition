@@ -191,8 +191,8 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
       </div>
       <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-blue-700">
         <span className="flex items-center gap-1">
-          <ScanLine size={13} />
-          촬영·업로드한 명판에서 모델명·품명·Code-No. 자동 입력
+          <ScanLine size={13} className="shrink-0" />
+          명판에서 모델명·품명·Code-No. 자동 입력
         </span>
         {status && (
           <span className="flex shrink-0 items-center gap-1 font-semibold">
