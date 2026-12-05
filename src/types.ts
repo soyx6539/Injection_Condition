@@ -122,6 +122,8 @@ export interface ReportPhoto {
   location: string;
   comment: string;
   request: string;
+  cause: string;
+  action: string;
 }
 
 export type TryStage = 'T1' | 'T2' | 'T3' | 'T4' | 'T5';
@@ -130,6 +132,9 @@ export const TRY_STAGES: TryStage[] = ['T1', 'T2', 'T3', 'T4', 'T5'];
 export interface TrialReport {
   mold: string;
   resin: string;
+  modelName: string;
+  partName: string;
+  codeNo: string;
   tryStage: TryStage;
   date: string;
   photos: ReportPhoto[];

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { History, FileText, CalendarDays } from 'lucide-react';
+import { History, FileText, CalendarDays, Presentation } from 'lucide-react';
 import type { InjectionSheet, ReportPhoto, TryStage } from '../types';
 import { TRY_STAGES } from '../types';
 import { buildReportText, copyReportText, openReportMail, printReport, shareReport, SEVERITY_ORDER } from '../reportUtils';
@@ -8,6 +8,7 @@ import { TrialStagePicker } from './TrialStagePicker';
 import { ExportButtons } from './ExportButtons';
 import { ReportHistoryPanel } from './ReportHistoryPanel';
 import { deleteReportHistory, getAiKey, loadReportHistory, parseStoredReport, saveReportHistory, type TrialHistoryEntry } from '../storage';
+import { downloadReportPptx } from '../pptxExport';
 
 interface Props {
   sheet: InjectionSheet;
@@ -21,6 +22,9 @@ function severityBadgeClass(s: ReportPhoto['severity']): string {
 }
 
 export function TrialReportView({ sheet, showToast }: Props) {
+  const [modelName, setModelName] = useState('');
+  const [partName, setPartName] = useState('');
+  const [codeNo, setCodeNo] = useState(sheet.basic.mold.v.trim());
   const [tryStage, setTryStage] = useState<TryStage>('T1');
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [photos, setPhotos] = useState<ReportPhoto[]>([]);
@@ -31,7 +35,7 @@ export function TrialReportView({ sheet, showToast }: Props) {
   const resin = sheet.basic.resin.v.trim();
   const aiConnected = Boolean(getAiKey());
 
-  const report = { mold, resin, tryStage, date, photos };
+  const report = { mold, resin, modelName, partName, codeNo, tryStage, date, photos };
 
   const addFiles = (files: FileList) => {
     Array.from(files).forEach((f) => {
@@ -50,6 +54,8 @@ export function TrialReportView({ sheet, showToast }: Props) {
             location: '',
             comment: '',
             request: '',
+            cause: '',
+            action: '',
           },
         ]);
       };
@@ -73,6 +79,8 @@ export function TrialReportView({ sheet, showToast }: Props) {
           location: parsed.location || target.location,
           comment: parsed.comment || target.comment,
           request: parsed.request || target.request,
+          cause: parsed.cause || target.cause,
+          action: parsed.action || target.action,
         });
         showToast('AI 초안을 적용했습니다');
         return;
@@ -84,10 +92,25 @@ export function TrialReportView({ sheet, showToast }: Props) {
   };
 
   const handleSave = () => {
-    const payload = { tryStage, date, photos };
+    const payload = { modelName, partName, codeNo, tryStage, date, photos };
     const next = saveReportHistory(payload, mold, tryStage);
     setHistory(next);
     showToast(`[${mold}] ${tryStage} 보고서를 저장했습니다`);
+  };
+
+  const [pptxBusy, setPptxBusy] = useState(false);
+  const handlePptx = async () => {
+    if (pptxBusy) return;
+    setPptxBusy(true);
+    try {
+      await downloadReportPptx(report);
+      showToast('PPTX 보고서를 다운로드했습니다');
+    } catch (err) {
+      console.error(err);
+      showToast('PPTX 생성에 실패했습니다. 다시 시도해 주세요');
+    } finally {
+      setPptxBusy(false);
+    }
   };
 
   const handleShare = async () => {
@@ -135,10 +158,40 @@ export function TrialReportView({ sheet, showToast }: Props) {
             <div className="text-[11px] font-medium text-slate-500">수지 (자동 연동)</div>
             <div className="text-[14px] font-bold text-slate-800">{resin || '—'}</div>
           </div>
+          <div className="rounded-xl bg-slate-50 px-3 py-2">
+            <div className="text-[11px] font-medium text-slate-500">모델명</div>
+            <input
+              type="text"
+              value={modelName}
+              onChange={(e) => setModelName(e.target.value)}
+              placeholder="모델명 입력"
+              className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
+            />
+          </div>
+          <div className="rounded-xl bg-slate-50 px-3 py-2">
+            <div className="text-[11px] font-medium text-slate-500">품명</div>
+            <input
+              type="text"
+              value={partName}
+              onChange={(e) => setPartName(e.target.value)}
+              placeholder="품명 입력"
+              className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
+            />
+          </div>
           <TrialStagePicker
             tryStage={tryStage}
             onChange={setTryStage}
           />
+          <div className="col-span-2 rounded-xl bg-slate-50 px-3 py-2">
+            <div className="text-[11px] font-medium text-slate-500">Code-No. (기본값: 금형데이터 자동 연동)</div>
+            <input
+              type="text"
+              value={codeNo}
+              onChange={(e) => setCodeNo(e.target.value)}
+              placeholder="Code-No. 입력"
+              className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
+            />
+          </div>
           <div className="rounded-xl bg-slate-50 px-3 py-2 print:hidden">
             <div className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-500">
               <CalendarDays size={12} />
@@ -152,8 +205,10 @@ export function TrialReportView({ sheet, showToast }: Props) {
             />
           </div>
           <div className="col-span-2 hidden rounded-xl bg-slate-50 px-3 py-2 print:block">
-            <div className="text-[11px] font-medium text-slate-500">트라이 차수 / 작성일</div>
-            <div className="text-[13px] font-semibold text-slate-800">{tryStage} / {date || '—'}</div>
+            <div className="text-[11px] font-medium text-slate-500">모델명 / 품명 / Code-No. / 차수 / 작성일</div>
+            <div className="text-[13px] font-semibold text-slate-800">
+              {modelName || '—'} / {partName || '—'} / {codeNo || '—'} / {tryStage} / {date || '—'}
+            </div>
           </div>
         </div>
       </div>
@@ -192,13 +247,27 @@ export function TrialReportView({ sheet, showToast }: Props) {
                 </div>
                 <img src={p.dataUrl} alt={p.fileName} className="mb-2 h-28 w-full rounded-lg object-cover" />
                 {p.location && <p className="text-[12.5px] text-slate-600"><span className="font-semibold text-slate-500">위치:</span> {p.location}</p>}
-                {p.comment && <p className="text-[12.5px] text-slate-600"><span className="font-semibold text-slate-500">코멘트:</span> {p.comment}</p>}
+                {p.comment && <p className="text-[12.5px] text-slate-600"><span className="font-semibold text-slate-500">문제점:</span> {p.comment}</p>}
+                {p.cause && <p className="whitespace-pre-line text-[12.5px] text-slate-600"><span className="font-semibold text-slate-500">원인:</span> {p.cause}</p>}
+                {p.action && <p className="whitespace-pre-line text-[12.5px] text-slate-600"><span className="font-semibold text-slate-500">대책:</span> {p.action}</p>}
                 {p.request && <p className="text-[12.5px] text-slate-600"><span className="font-semibold text-slate-500">개선 요청:</span> {p.request}</p>}
               </li>
             ))}
           </ol>
         )}
       </div>
+
+      <button
+        type="button"
+        onClick={handlePptx}
+        disabled={pptxBusy}
+        className={`flex w-full items-center justify-center gap-2 rounded-xl py-3.5 text-[15px] font-semibold text-white shadow-md transition-transform active:scale-[0.98] ${
+          pptxBusy ? 'bg-slate-400' : 'bg-blue-600 shadow-blue-600/25 hover:bg-blue-700'
+        }`}
+      >
+        <Presentation size={18} />
+        {pptxBusy ? 'PPTX 생성 중...' : 'PPTX 보고서 다운로드'}
+      </button>
 
       <ExportButtons
         title={`보고서 이력에 저장 (금형·차수별)`}
@@ -222,6 +291,9 @@ export function TrialReportView({ sheet, showToast }: Props) {
           if (stored) {
             setTryStage((TRY_STAGES as string[]).includes(stored.tryStage) ? (stored.tryStage as TryStage) : 'T1');
             setDate(stored.date || new Date().toISOString().slice(0, 10));
+            setModelName(stored.modelName || '');
+            setPartName(stored.partName || '');
+            setCodeNo(stored.codeNo || '');
             setPhotos(stored.photos || []);
             showToast(`${e.mold} (${e.tryStage}) 보고서를 불러왔습니다`);
           } else {

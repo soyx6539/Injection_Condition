@@ -64,6 +64,9 @@ export interface TrialHistoryEntry {
 }
 
 export interface StoredTrialReport {
+  modelName?: string;
+  partName?: string;
+  codeNo?: string;
   tryStage: string;
   date: string;
   photos: ReportPhoto[];
