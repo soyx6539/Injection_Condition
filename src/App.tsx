@@ -5,7 +5,9 @@ import {
 import type { HistoryEntry, InjectionSheet, NamePlateInfo, SheetPhoto, SheetPhotoTag } from './types';
 import { createSampleSheet, emptySheet } from './sampleData';
 import { syncTotalCT } from './cycleTime';
-import { downloadExcel, getExcelFileName, openMail, shareSheet } from './exportUtils';
+import {
+  createExcelFile, downloadExcel, openMail, shareSheet, FILE_SHARE_FALLBACK_NOTICE, type ExcelFile,
+} from './exportUtils';
 import {
   deleteHistoryEntry, getAiKey, getAiProvider, loadHistory,
 } from './storage';
@@ -35,7 +37,10 @@ export default function App() {
   const [historyOpen, setHistoryOpen] = useState(false);
   const [savingExcel, setSavingExcel] = useState(false);
   const [savedExcelKey, setSavedExcelKey] = useState<string | null>(null);
+  const [shareNotice, setShareNotice] = useState('');
   const [toast, setToast] = useState('');
+  // 저장한 시점의 .xlsx 파일을 그대로 공유에 쓴다(공유 시 다시 만들지 않아 파일이 어긋나지 않음).
+  const savedExcelRef = useRef<{ key: string; excel: ExcelFile } | null>(null);
   const excelKey = useMemo(() => JSON.stringify([
     { ...sheet, savedAt: undefined, totalCTSource: undefined },
     namePlate.modelName, namePlate.partName, namePlate.codeNo,
@@ -139,26 +144,63 @@ export default function App() {
     return summary;
   }, [showToast]);
 
-  const saveExcelFile = async () => {
+  const saveExcelFile = useCallback(async () => {
+    if (savingExcel) return;
     setSavingExcel(true);
+    const key = excelKey;
     try {
-      const fileName = getExcelFileName(sheet, namePlate);
-      const result = await downloadExcel(sheet, fileName);
+      const excel = await createExcelFile(sheet, namePlate);
+      const result = await downloadExcel(excel);
       if (result === 'cancelled') return;
-      setSavedExcelKey(excelKey);
-      showToast(result === 'saved' ? `[${fileName}] 파일을 저장했습니다` : '엑셀 다운로드를 시작했습니다');
+      savedExcelRef.current = { key, excel };
+      setSavedExcelKey(key);
+      setShareNotice('');
+      showToast(result === 'saved' ? `[${excel.fileName}] 파일을 저장했습니다` : '엑셀 다운로드를 시작했습니다');
     } catch {
       showToast('엑셀 파일을 저장하지 못했습니다');
     } finally {
       setSavingExcel(false);
     }
-  };
+  }, [savingExcel, excelKey, sheet, namePlate, showToast]);
 
-  const handleShare = async () => {
+  /** 공유·메일에 쓸 .xlsx 파일. 저장한 파일이 있으면 그대로 쓰고, 없으면 지금 조건표로 만든다. */
+  const readyExcelFile = useCallback(async () => {
+    const cached = savedExcelRef.current;
+    if (cached && cached.key === excelKey) return cached.excel;
+    const excel = await createExcelFile(sheet, namePlate);
+    savedExcelRef.current = { key: excelKey, excel };
+    return excel;
+  }, [excelKey, sheet, namePlate]);
+
+  const handleMail = useCallback(async () => {
     if (!canSendSheet) return;
-    const result = await shareSheet(sheet);
-    if (result === 'copied') showToast('공유를 지원하지 않아 요약을 클립보드에 복사했습니다');
-  };
+    try {
+      const excel = await readyExcelFile();
+      const result = await openMail(sheet, namePlate, excel);
+      if (result === 'text') setShareNotice(FILE_SHARE_FALLBACK_NOTICE);
+      else if (result === 'shared') setShareNotice('');
+    } catch {
+      showToast('메일로 보내지 못했습니다');
+    }
+  }, [canSendSheet, readyExcelFile, sheet, namePlate, showToast]);
+
+  const handleShare = useCallback(async () => {
+    if (!canSendSheet) return;
+    try {
+      const excel = await readyExcelFile();
+      const result = await shareSheet(sheet, namePlate, excel);
+      if (result === 'shared') {
+        setShareNotice('');
+        showToast(`${excel.fileName} 파일을 첨부해 공유 창을 열었습니다`);
+      } else if (result === 'text') {
+        setShareNotice(FILE_SHARE_FALLBACK_NOTICE);
+      } else if (result === 'copied') {
+        showToast('공유를 지원하지 않아 요약을 클립보드에 복사했습니다');
+      }
+    } catch {
+      showToast('공유하지 못했습니다');
+    }
+  }, [canSendSheet, readyExcelFile, sheet, namePlate, showToast]);
 
   const actionButtons = useMemo(
     () => (
@@ -174,7 +216,7 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => { if (canSendSheet) openMail(sheet); }}
+          onClick={() => { void handleMail(); }}
           disabled={!canSendSheet}
           className="flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-[14px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97] disabled:opacity-50"
         >
@@ -183,7 +225,7 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={handleShare}
+          onClick={() => { void handleShare(); }}
           disabled={!canSendSheet}
           className="flex items-center justify-center gap-2 rounded-xl bg-white py-3 text-[14px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-transform active:scale-[0.97] disabled:opacity-50"
         >
@@ -197,9 +239,14 @@ export default function App() {
               : '엑셀 저장 후 메일로 보내거나 폰으로 공유할 수 있습니다.'}
           </p>
         )}
+        {shareNotice && (
+          <p className="col-span-2 rounded-xl bg-amber-50 px-3 py-2.5 text-[12px] leading-relaxed text-amber-800 ring-1 ring-amber-200">
+            {shareNotice}
+          </p>
+        )}
       </div>
     ),
-    [sheet, namePlate, showToast, savingExcel, canSendSheet, excelKey, savedExcelKey]
+    [saveExcelFile, handleMail, handleShare, savingExcel, canSendSheet, excelKey, savedExcelKey, shareNotice]
   );
 
   return (

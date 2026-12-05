@@ -90,6 +90,25 @@ export function getExcelFileName(sheet: InjectionSheet, namePlate: NamePlateInfo
   return `(${year}${month}${day})_${model}_${part}_${code}.xlsx`;
 }
 
+/** 화면의 조건표·명판 정보로 실제 .xlsx 파일(File)을 만든다. 저장/공유가 같은 파일을 쓰도록 한 곳에서 만든다. */
+export type ExcelFile = {
+  file: File;
+  fileName: string;
+  blob: Blob;
+};
+
+export async function createExcelFile(sheet: InjectionSheet, namePlate: NamePlateInfo, date = new Date()): Promise<ExcelFile> {
+  const fileName = getExcelFileName(sheet, namePlate, date);
+  const blob = await createSheetWorkbook(sheetRows(sheet, excelMeasurement));
+  const file = new File([blob], fileName, { type: XLSX_MIME });
+  return { file, fileName, blob };
+}
+
+/** DOMException이 아닌 곳(웹뷰·프로미스 래퍼 등)에서 던져도 취소인지 이름으로 판별한다. */
+function isAbortError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
+}
+
 type SavePickerWindow = Window & {
   showSaveFilePicker?: (options: {
     suggestedName: string;
@@ -97,42 +116,56 @@ type SavePickerWindow = Window & {
   }) => Promise<FileSystemFileHandle>;
 };
 
-export async function downloadExcel(sheet: InjectionSheet, fileName: string): Promise<'saved' | 'downloaded' | 'cancelled'> {
-  const browser = window as SavePickerWindow;
-  let handle: FileSystemFileHandle | undefined;
-  if (browser.showSaveFilePicker) {
-    try {
-      handle = await browser.showSaveFilePicker({
-        suggestedName: fileName,
-        types: [{ description: 'Excel 통합 문서', accept: { [XLSX_MIME]: ['.xlsx'] } }],
-      });
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return 'cancelled';
-      if (!(error instanceof DOMException && error.name === 'SecurityError')) throw error;
-    }
-  }
-
-  const blob = await createSheetWorkbook(sheetRows(sheet, excelMeasurement));
-  if (handle) {
-    const writable = await handle.createWritable();
-    try {
-      await writable.write(blob);
-      await writable.close();
-    } catch (error) {
-      await writable.abort().catch(() => undefined);
-      throw error;
-    }
-    return 'saved';
-  }
-
-  const url = URL.createObjectURL(blob);
+function triggerDownload(file: File) {
+  const url = URL.createObjectURL(file);
   const a = document.createElement('a');
   a.href = url;
-  a.download = fileName;
+  a.download = file.name;
+  a.rel = 'noopener';
   document.body.appendChild(a);
   a.click();
   document.body.removeChild(a);
   setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+/**
+ * 엑셀 파일을 기기에 저장한다.
+ * - 사용자가 저장 창을 취소한 경우에만 'cancelled'.
+ * - 안드로이드·인앱 웹뷰처럼 showSaveFilePicker가 있으나 실패하는 환경(TypeError·NotAllowedError·SecurityError 등)은
+ *   예외로 중단하지 않고 일반 <a download> 다운로드로 내려간다(저장 후 공유 버튼이 잠기지 않도록).
+ */
+export async function downloadExcel(excel: ExcelFile): Promise<'saved' | 'downloaded' | 'cancelled'> {
+  const browser = window as SavePickerWindow;
+  let handle: FileSystemFileHandle | undefined;
+  if (typeof browser.showSaveFilePicker === 'function') {
+    try {
+      handle = await browser.showSaveFilePicker({
+        suggestedName: excel.fileName,
+        types: [{ description: 'Excel 통합 문서', accept: { [XLSX_MIME]: ['.xlsx'] } }],
+      });
+    } catch (error) {
+      if (isAbortError(error)) return 'cancelled';
+      handle = undefined;
+    }
+  }
+
+  if (handle) {
+    try {
+      const writable = await handle.createWritable();
+      try {
+        await writable.write(excel.blob);
+        await writable.close();
+      } catch (error) {
+        await writable.abort().catch(() => undefined);
+        throw error;
+      }
+      return 'saved';
+    } catch {
+      // 저장 핸들 쓰기가 막힌 환경은 일반 다운로드로 대신한다.
+    }
+  }
+
+  triggerDownload(excel.file);
   return 'downloaded';
 }
 
@@ -177,25 +210,103 @@ export function buildMailSummary(sheet: InjectionSheet): string {
   return L.join('\n');
 }
 
-export function openMail(sheet: InjectionSheet) {
-  const mold = sheet.basic.mold.v.trim() || '사출조건';
-  const subject = encodeURIComponent(`${mold}_사출조건표`);
-  const body = encodeURIComponent(buildMailSummary(sheet));
-  window.location.href = `mailto:?subject=${subject}&body=${body}`;
+type ShareNavigator = Navigator & {
+  canShare?: (data?: ShareData) => boolean;
+};
+
+/** 파일 첨부 공유를 쓸 수 있는 환경인지(안드로이드 크롬·삼성 인터넷 등) 확인한다. */
+export function canShareExcelFile(file: File): boolean {
+  const nav = navigator as ShareNavigator;
+  if (typeof nav.share !== 'function' || typeof nav.canShare !== 'function') return false;
+  try {
+    return nav.canShare({ files: [file] });
+  } catch {
+    return false;
+  }
 }
 
-export async function shareSheet(sheet: InjectionSheet) {
+async function shareWithFiles(file: File, title: string, text: string): Promise<boolean> {
+  const nav = navigator as ShareNavigator;
+  try {
+    await nav.share!({ files: [file], title, text });
+    return true;
+  } catch (error) {
+    if (isAbortError(error)) throw error; // 사용자가 공유 창을 닫음
+    return false;
+  }
+}
+
+export type MailOutcome = 'shared' | 'text' | 'cancelled';
+
+/**
+ * 메일로 보내기. 파일 첨부 공유를 지원하는 브라우저에서는 .xlsx 파일을 첨부해 공유 창(메일 앱 포함)을 연다.
+ * 지원하지 않는 PC 등에서는 기존처럼 텍스트 요약을 담은 mailto: 로 연다.
+ */
+export async function openMail(
+  sheet: InjectionSheet,
+  namePlate: NamePlateInfo,
+  ready?: ExcelFile,
+): Promise<MailOutcome> {
   const mold = sheet.basic.mold.v.trim() || '사출조건';
+  const title = `${mold}_사출조건표`;
   const text = buildMailSummary(sheet);
-  const nav = navigator as Navigator & { canShare?: (d: ShareData) => boolean };
-  if (nav.share) {
+
+  const excel = ready ?? (await createExcelFile(sheet, namePlate));
+  if (canShareExcelFile(excel.file)) {
     try {
-      await nav.share({ title: `${mold}_사출조건표`, text });
-      return;
-    } catch {
-      // 사용자가 취소한 경우 무시
+      if (await shareWithFiles(excel.file, title, text)) return 'shared';
+    } catch (error) {
+      if (isAbortError(error)) return 'cancelled';
     }
   }
-  await navigator.clipboard.writeText(text);
-  return 'copied';
+
+  window.location.href = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+  return 'text';
 }
+
+export type ShareOutcome = 'shared' | 'text' | 'copied' | 'cancelled';
+
+/**
+ * 폰 공유하기. 파일 첨부 공유가 가능하면 .xlsx 파일을 첨부해 공유 창을 열고,
+ * 아니면 텍스트 공유 → 클립보드 복사 순서로 내려간다.
+ */
+export async function shareSheet(
+  sheet: InjectionSheet,
+  namePlate: NamePlateInfo,
+  ready?: ExcelFile,
+): Promise<ShareOutcome> {
+  const mold = sheet.basic.mold.v.trim() || '사출조건';
+  const title = `${mold}_사출조건표`;
+  const text = buildMailSummary(sheet);
+  const nav = navigator as ShareNavigator;
+
+  const excel = ready ?? (await createExcelFile(sheet, namePlate));
+  if (canShareExcelFile(excel.file)) {
+    try {
+      if (await shareWithFiles(excel.file, title, text)) return 'shared';
+    } catch (error) {
+      if (isAbortError(error)) return 'cancelled';
+    }
+  }
+
+  if (typeof nav.share === 'function') {
+    try {
+      await nav.share({ title, text });
+      return 'text';
+    } catch (error) {
+      if (isAbortError(error)) return 'cancelled';
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    window.location.href = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+    return 'text';
+  }
+}
+
+/** 파일 첨부가 안 되는 브라우저에서 보여줄 안내 문구. */
+export const FILE_SHARE_FALLBACK_NOTICE =
+  "브라우저가 파일 직접 첨부를 지원하지 않아 텍스트 요약으로 열었습니다. 위 '엑셀 저장'으로 받은 파일을 첨부해 주세요.";
