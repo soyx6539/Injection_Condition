@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Camera, CheckCircle2, LoaderCircle, ScanLine } from 'lucide-react';
+import { Camera, CheckCircle2, Images, LoaderCircle, ScanLine } from 'lucide-react';
 import type { NamePlateInfo } from '../types';
 import { getAiKey, getAiProvider } from '../storage';
 
@@ -96,7 +96,8 @@ async function recognizeWithOpenAi(dataUrl: string, key: string): Promise<NamePl
 }
 
 export function NamePlateScanner({ value, onChange, showToast }: Props) {
-  const inputRef = useRef<HTMLInputElement>(null);
+  const cameraRef = useRef<HTMLInputElement>(null);
+  const uploadRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [preview, setPreview] = useState('');
   const [status, setStatus] = useState('');
@@ -133,7 +134,7 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
       } catch (error) {
         console.error(error);
         setStatus('인식 실패');
-        showToast('name plate를 읽지 못했습니다. 사진을 다시 촬영해 주세요');
+        showToast('name plate를 읽지 못했습니다. 사진을 다시 찍거나 불러와 주세요');
       } finally {
         setBusy(false);
       }
@@ -143,8 +144,9 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
 
   return (
     <div className="rounded-2xl border border-blue-100 bg-blue-50/60 p-3.5">
+      {/* 카메라 촬영: capture="environment"로 후면 카메라를 바로 연다 */}
       <input
-        ref={inputRef}
+        ref={cameraRef}
         type="file"
         accept="image/*"
         capture="environment"
@@ -155,19 +157,42 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
           event.target.value = '';
         }}
       />
-      <button
-        type="button"
-        onClick={() => inputRef.current?.click()}
-        disabled={busy}
-        className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-[14px] font-semibold text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700 disabled:cursor-wait disabled:bg-blue-400"
-      >
-        {busy ? <LoaderCircle size={18} className="animate-spin" /> : <Camera size={18} />}
-        {busy ? 'name plate 인식 중...' : 'name plate 사진 촬영'}
-      </button>
+      {/* 사진 업로드: capture 속성이 없어 갤러리/파일 선택창이 열린다 */}
+      <input
+        ref={uploadRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          if (file) handleFile(file);
+          event.target.value = '';
+        }}
+      />
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => cameraRef.current?.click()}
+          disabled={busy}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-blue-600 py-3 text-[13.5px] font-semibold text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700 disabled:cursor-wait disabled:bg-blue-400"
+        >
+          {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Camera size={17} />}
+          {busy ? '인식 중...' : 'name plate 촬영'}
+        </button>
+        <button
+          type="button"
+          onClick={() => uploadRef.current?.click()}
+          disabled={busy}
+          className="flex items-center justify-center gap-1.5 rounded-xl bg-white py-3 text-[13.5px] font-semibold text-blue-700 ring-1 ring-blue-200 transition-colors hover:bg-blue-50 disabled:cursor-wait disabled:text-blue-400"
+        >
+          {busy ? <LoaderCircle size={17} className="animate-spin" /> : <Images size={17} />}
+          사진 업로드
+        </button>
+      </div>
       <div className="mt-2 flex items-center justify-between gap-2 text-[11px] text-blue-700">
         <span className="flex items-center gap-1">
           <ScanLine size={13} />
-          촬영한 명판에서 모델명·품명·Code-No. 자동 입력
+          촬영·업로드한 명판에서 모델명·품명·Code-No. 자동 입력
         </span>
         {status && (
           <span className="flex shrink-0 items-center gap-1 font-semibold">
@@ -177,7 +202,7 @@ export function NamePlateScanner({ value, onChange, showToast }: Props) {
         )}
       </div>
       {preview && (
-        <img src={preview} alt="촬영한 name plate" className="mt-2.5 h-20 w-full rounded-lg object-contain bg-white" />
+        <img src={preview} alt="name plate 미리보기" className="mt-2.5 h-20 w-full rounded-lg object-contain bg-white" />
       )}
     </div>
   );

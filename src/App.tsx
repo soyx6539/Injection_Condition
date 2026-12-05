@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Settings, History, Download, Save, Mail, Share2, Camera, ClipboardCheck,
 } from 'lucide-react';
-import type { HistoryEntry, InjectionSheet, NamePlateInfo } from './types';
+import type { HistoryEntry, InjectionSheet, NamePlateInfo, SheetPhoto, SheetPhotoTag } from './types';
 import { createSampleSheet, emptySheet } from './sampleData';
 import { downloadCsv, openMail, shareSheet } from './exportUtils';
 import {
@@ -10,6 +10,7 @@ import {
 } from './storage';
 import { SheetView } from './components/SheetView';
 import { NamePlateScanner } from './components/NamePlateScanner';
+import { SheetPhotoInput } from './components/SheetPhotoInput';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryPanel } from './components/HistoryPanel';
 import { TrialReportView } from './components/TrialReportView';
@@ -19,6 +20,7 @@ export type Tab = 'sheet' | 'report';
 export default function App() {
   const [tab, setTab] = useState<Tab>('sheet');
   const [sheet, setSheet] = useState<InjectionSheet>(() => emptySheet());
+  const [sheetPhotos, setSheetPhotos] = useState<SheetPhoto[]>([]);
   const [namePlate, setNamePlate] = useState<NamePlateInfo>(() => ({
     modelName: '',
     partName: '',
@@ -51,6 +53,38 @@ export default function App() {
     setSheet(createSampleSheet());
     showToast('샘플 사출조건표(M224-034)를 불러왔습니다');
   };
+
+  const addSheetPhotos = useCallback((files: FileList) => {
+    const images = Array.from(files).filter((f) => f.type.startsWith('image/'));
+    if (images.length === 0) {
+      showToast('이미지 파일을 선택해 주세요');
+      return;
+    }
+    images.forEach((file) => {
+      const reader = new FileReader();
+      reader.onload = () => {
+        setSheetPhotos((prev) => [
+          ...prev,
+          {
+            id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            dataUrl: String(reader.result),
+            fileName: file.name,
+            tag: '사출',
+          },
+        ]);
+      };
+      reader.readAsDataURL(file);
+    });
+    showToast(`${images.length}장의 사진을 추가했습니다`);
+  }, [showToast]);
+
+  const removeSheetPhoto = useCallback((id: string) => {
+    setSheetPhotos((prev) => prev.filter((p) => p.id !== id));
+  }, []);
+
+  const retagSheetPhoto = useCallback((id: string, tag: SheetPhotoTag) => {
+    setSheetPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, tag } : p)));
+  }, []);
 
   const handleSave = () => {
     const next = saveHistoryEntry(sheet.basic.mold.v, sheet);
@@ -163,6 +197,14 @@ export default function App() {
           <>
             <div className="mb-3">
               <NamePlateScanner value={namePlate} onChange={setNamePlate} showToast={showToast} />
+            </div>
+            <div className="mb-3">
+              <SheetPhotoInput
+                photos={sheetPhotos}
+                onAdd={addSheetPhotos}
+                onRemove={removeSheetPhoto}
+                onRetag={retagSheetPhoto}
+              />
             </div>
             <div className="mb-3 flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-slate-100">
               <div className="min-w-0">

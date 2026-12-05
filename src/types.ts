@@ -126,6 +126,16 @@ export interface NamePlateInfo {
   codeNo: string;
 }
 
+export type SheetPhotoTag = '사출' | '계량' | '히터' | '사출게이트' | '핫러너';
+export const SHEET_PHOTO_TAGS: SheetPhotoTag[] = ['사출', '계량', '히터', '사출게이트', '핫러너'];
+
+export interface SheetPhoto {
+  id: string;
+  dataUrl: string;
+  fileName: string;
+  tag: SheetPhotoTag;
+}
+
 export interface TrialReport {
   mold: string;
   resin: string;
