@@ -93,6 +93,7 @@ body {
 /* ── 탭: 활성 코발트 블루 / 비활성 밝은 메탈 실버 ───────────────────── */
 .cad-tab {
   border: 1px solid var(--cad-line);
+  background-color: #f1f5f9;
   background-image: linear-gradient(180deg, #fbfcfe 0%, #e6ecf4 100%);
   color: #475569;
 }
@@ -112,6 +113,7 @@ body {
 
 .cad-btn-secondary {
   border: 1px solid var(--cad-line);
+  background-color: #f8fafc;
   background-image: linear-gradient(180deg, #ffffff 0%, #f3f6fa 100%);
   color: #1d4ed8;
 }
@@ -161,6 +163,24 @@ body {
 /* ── 이미지 저장용 캡처 모드 ──────────────────────────────────────── */
 .capture-mode {
   background-color: #ffffff;
+}
+
+/*
+ * 이미지로 저장할 때만 쓰는 글꼴 고정.
+ * 캡처 라이브러리는 글꼴 목록의 첫 대체 글꼴을 그대로 집어서, 기기에 따라
+ * 명조체처럼 다른 글꼴로 찍히는 일이 있어(예: Roboto가 없을 때) 한글·영문 모두
+ * 실제로 있는 산세리프로 맞춰 둔다. 캡처하는 동안에만 적용되고 곧바로 되돌린다.
+ */
+.capture-mode,
+.capture-mode * {
+  font-family: 'Noto Sans KR', 'Noto Sans CJK KR', 'Apple SD Gothic Neo', 'Malgun Gothic',
+    'Segoe UI', sans-serif !important;
+}
+
+/* 수치는 캡처에서도 고정폭 숫자로 유지한다. */
+.capture-mode .cad-mono,
+.capture-mode .cad-mono * {
+  font-family: ui-monospace, 'SFMono-Regular', 'Roboto Mono', 'Menlo', 'Consolas', monospace !important;
 }
 
 .capture-mode .overflow-x-auto {
