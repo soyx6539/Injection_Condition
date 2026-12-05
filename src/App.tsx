@@ -9,6 +9,7 @@ import {
   deleteHistoryEntry, getAiKey, loadHistory, saveHistoryEntry,
 } from './storage';
 import { SheetView } from './components/SheetView';
+import { NamePlateScanner } from './components/NamePlateScanner';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryPanel } from './components/HistoryPanel';
 import { TrialReportView } from './components/TrialReportView';
@@ -160,6 +161,9 @@ export default function App() {
       <main className="mx-auto max-w-lg px-4 py-4 pb-24">
         {tab === 'sheet' ? (
           <>
+            <div className="mb-3">
+              <NamePlateScanner value={namePlate} onChange={setNamePlate} showToast={showToast} />
+            </div>
             <div className="mb-3 flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-slate-100">
               <div className="min-w-0">
                 <div className="text-[11px] font-medium text-slate-400">금형</div>
@@ -170,13 +174,7 @@ export default function App() {
                 탭해서 수정
               </div>
             </div>
-            <SheetView
-              sheet={sheet}
-              update={updateSheet}
-              namePlate={namePlate}
-              onNamePlateChange={setNamePlate}
-              showToast={showToast}
-            />
+            <SheetView sheet={sheet} update={updateSheet} />
             {actionButtons}
           </>
         ) : (

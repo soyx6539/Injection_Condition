@@ -1,16 +1,12 @@
 import { useState } from 'react';
-import type { InjectionSheet, NamePlateInfo } from '../types';
+import type { InjectionSheet } from '../types';
 import { EditableCellText, RowCell } from './EditableCell';
 import { CollapsibleSection } from './CollapsibleSection';
 import { Info, Syringe, Scale, Thermometer, DoorOpen, Flame } from 'lucide-react';
-import { NamePlateScanner } from './NamePlateScanner';
 
 interface Props {
   sheet: InjectionSheet;
   update: (fn: (draft: InjectionSheet) => void) => void;
-  namePlate: NamePlateInfo;
-  onNamePlateChange: (info: NamePlateInfo) => void;
-  showToast: (message: string) => void;
 }
 
 interface HotRunnerProps {
@@ -26,7 +22,7 @@ function Th({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SheetView({ sheet, update, namePlate, onNamePlateChange, showToast }: Props) {
+export function SheetView({ sheet, update }: Props) {
   return (
     <div className="space-y-3">
       <CollapsibleSection title="기본정보" icon={<Info size={18} className="text-blue-600" />} defaultOpen>
@@ -195,7 +191,6 @@ export function SheetView({ sheet, update, namePlate, onNamePlateChange, showToa
       </CollapsibleSection>
 
       <HotRunnerSection sheet={sheet} update={update} />
-      <NamePlateScanner value={namePlate} onChange={onNamePlateChange} showToast={showToast} />
     </div>
   );
 }
