@@ -247,11 +247,10 @@ export async function openMail(
   namePlate: NamePlateInfo,
   ready?: ExcelFile,
 ): Promise<MailOutcome> {
-  const mold = sheet.basic.mold.v.trim() || '사출조건';
-  const title = `${mold}_사출조건표`;
   const text = buildMailSummary(sheet);
 
   const excel = ready ?? (await createExcelFile(sheet, namePlate));
+  const title = `${excel.fileName.replace(/\.xlsx$/i, '')} 사출 조건`;
   if (canShareExcelFile(excel.file)) {
     try {
       if (await shareWithFiles(excel.file, title, text)) return 'shared';
@@ -275,12 +274,11 @@ export async function shareSheet(
   namePlate: NamePlateInfo,
   ready?: ExcelFile,
 ): Promise<ShareOutcome> {
-  const mold = sheet.basic.mold.v.trim() || '사출조건';
-  const title = `${mold}_사출조건표`;
   const text = buildMailSummary(sheet);
   const nav = navigator as ShareNavigator;
 
   const excel = ready ?? (await createExcelFile(sheet, namePlate));
+  const title = `${excel.fileName.replace(/\.xlsx$/i, '')} 사출 조건`;
   if (canShareExcelFile(excel.file)) {
     try {
       if (await shareWithFiles(excel.file, title, text)) return 'shared';
