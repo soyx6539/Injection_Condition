@@ -29,3 +29,49 @@ body {
     user-select: text;
   }
 }
+
+@media print {
+  @page {
+    size: A4;
+    margin: 15mm 12mm;
+  }
+
+  body {
+    background: #fff !important;
+  }
+
+  .app-bg {
+    background: #fff !important;
+  }
+
+  header,
+  nav,
+  button,
+  input,
+  textarea,
+  .print\:hidden {
+    display: none !important;
+  }
+
+  main {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .report-sheet {
+    box-shadow: none !important;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 8px !important;
+    break-inside: avoid;
+  }
+
+  img {
+    max-height: 55mm;
+    object-fit: cover;
+  }
+
+  li,
+  .report-sheet {
+    page-break-inside: avoid;
+  }
+}

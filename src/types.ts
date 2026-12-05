@@ -99,3 +99,40 @@ export interface HistoryEntry {
   savedAt: string;
   sheet: InjectionSheet;
 }
+
+export type DefectType =
+  | '미성형' | '웰드라인' | '싱크마크' | '플로우마크' | '변형/휨'
+  | '버(플래시)' | '게이트 주변' | '측벽 긁힘' | '외관 불량' | '기타';
+
+export const DEFECT_TYPES: DefectType[] = [
+  '미성형', '웰드라인', '싱크마크', '플로우마크', '변형/휨',
+  '버(플래시)', '게이트 주변', '측벽 긁힘', '외관 불량', '기타',
+];
+
+export type Severity = '긴급(수정필수)' | '보통' | '경미(참고)';
+export const SEVERITIES: Severity[] = ['긴급(수정필수)', '보통', '경미(참고)'];
+
+export interface ReportPhoto {
+  id: string;
+  dataUrl: string;
+  fileName: string;
+  defects: DefectType[];
+  customDefect: string;
+  severity: Severity;
+  location: string;
+  comment: string;
+  request: string;
+}
+
+export type TryStage = 'T1' | 'T2' | 'T3';
+export const TRY_STAGES: TryStage[] = ['T1', 'T2', 'T3'];
+
+export interface TrialReport {
+  mold: string;
+  resin: string;
+  tryStage: TryStage;
+  date: string;
+  author: string;
+  photos: ReportPhoto[];
+  savedAt?: string;
+}

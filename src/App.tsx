@@ -12,8 +12,9 @@ import { PhotoInput } from './components/PhotoInput';
 import { SheetView } from './components/SheetView';
 import { SettingsModal } from './components/SettingsModal';
 import { HistoryPanel } from './components/HistoryPanel';
+import { TrialReportView } from './components/TrialReportView';
 
-type Tab = 'photo' | 'sheet';
+export type Tab = 'photo' | 'sheet' | 'report';
 
 export default function App() {
   const [tab, setTab] = useState<Tab>('photo');
@@ -159,13 +160,14 @@ export default function App() {
             [
               ['photo', '사진 입력'],
               ['sheet', '사출조건표'],
+              ['report', '시사출 보고서'],
             ] as Array<[Tab, string]>
           ).map(([key, label]) => (
             <button
               key={key}
               type="button"
               onClick={() => setTab(key)}
-              className={`flex-1 rounded-xl py-2.5 text-[14px] font-semibold transition-colors ${
+              className={`flex-1 whitespace-nowrap rounded-xl py-2.5 text-[13px] font-semibold transition-colors sm:text-[14px] ${
                 tab === key ? 'bg-blue-600 text-white shadow-sm shadow-blue-600/25' : 'bg-slate-100 text-slate-500 hover:bg-slate-200'
               }`}
             >
@@ -187,7 +189,7 @@ export default function App() {
             onSample={loadSample}
             aiConnected={aiConnected}
           />
-        ) : (
+        ) : tab === 'sheet' ? (
           <>
             <div className="mb-3 flex items-center justify-between rounded-2xl bg-white px-4 py-3 shadow-sm ring-1 ring-slate-100">
               <div className="min-w-0">
@@ -202,6 +204,8 @@ export default function App() {
             <SheetView sheet={sheet} update={updateSheet} />
             {actionButtons}
           </>
+        ) : (
+          <TrialReportView sheet={sheet} showToast={showToast} />
         )}
       </main>
 
