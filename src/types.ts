@@ -124,8 +124,8 @@ export interface ReportPhoto {
   request: string;
 }
 
-export type TryStage = 'T1' | 'T2' | 'T3';
-export const TRY_STAGES: TryStage[] = ['T1', 'T2', 'T3'];
+export type TryStage = 'T1' | 'T2' | 'T3' | 'T4' | 'T5';
+export const TRY_STAGES: TryStage[] = ['T1', 'T2', 'T3', 'T4', 'T5'];
 
 export interface TrialReport {
   mold: string;

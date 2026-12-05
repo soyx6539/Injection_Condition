@@ -136,16 +136,16 @@ export function TrialReportView({ sheet, showToast }: Props) {
             <div className="text-[11px] font-medium text-slate-500">수지 (자동 연동)</div>
             <div className="text-[14px] font-bold text-slate-800">{resin || '—'}</div>
           </div>
-          <div className="rounded-xl bg-slate-50 px-3 py-2 print:hidden">
-            <div className="mb-0.5 text-[11px] font-medium text-slate-500">트라이 차수</div>
-            <div className="flex gap-1">
+          <div className="col-span-2 rounded-xl bg-slate-50 px-3 py-2 print:hidden">
+            <div className="mb-1 text-[11px] font-medium text-slate-500">트라이 차수</div>
+            <div className="grid grid-cols-5 gap-1">
               {TRY_STAGES.map((t) => (
                 <button
                   key={t}
                   type="button"
                   onClick={() => setTryStage(t)}
-                  className={`flex-1 rounded-lg py-1.5 text-[12px] font-bold transition-colors ${
-                    tryStage === t ? 'bg-blue-600 text-white' : 'bg-white text-slate-500 ring-1 ring-slate-200'
+                  className={`rounded-lg py-1.5 text-[12px] font-bold transition-colors ${
+                    tryStage === t ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-500 ring-1 ring-slate-200'
                   }`}
                 >
                   {t}
