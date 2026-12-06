@@ -73,7 +73,7 @@ function defectLabel(p: ReportPhoto): string {
   return list.length ? list.join(', ') : '불량 유형 미선택';
 }
 
-export function buildReportText(report: TrialReport, sheet: InjectionSheet): string {
+export function buildReportText(report: TrialReport, _sheet?: InjectionSheet): string {
   const L: string[] = [];
   L.push(getReportTitleBase(report));
   L.push(`작성일: ${report.date || '—'}`);
@@ -81,10 +81,8 @@ export function buildReportText(report: TrialReport, sheet: InjectionSheet): str
   // 금형 이름은 Code-No.가 없을 때만 제목에 들어가므로, 있을 때는 본문에 따로 남긴다.
   const mold = titlePart(report.mold);
   if (mold && mold !== titlePart(report.codeNo)) L.push(`금형: ${mold}`);
-  L.push(`수지: ${report.resin || '—'}`);
-  L.push('');
-  L.push('■ 핵심 사출조건');
-  buildConditionSummary(sheet).forEach((l) => L.push(`${l.label}: ${l.value}`));
+  // 메일 본문에는 사출조건 요약(수지·핵심 사출조건)을 넣지 않는다.
+  // 현장에서는 사출조건표 메일(exportUtils)처럼 조건 없이 보고서 본문만 보낸다.
   L.push('');
   L.push(`■ 문제점 (${report.photos.length}건)`);
   if (report.photos.length === 0) L.push('등록된 문제점이 없습니다.');
