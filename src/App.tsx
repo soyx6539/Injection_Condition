@@ -292,7 +292,7 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => setMailChooserOpen((open) => !open)}
+          onClick={() => { setMailChooserOpen((open) => !open); setToast(''); }}
           disabled={!canSendSheet}
           aria-expanded={mailChooserOpen}
           className="cad-btn-secondary flex items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
@@ -301,39 +301,51 @@ export default function App() {
           메일로 보내기
         </button>
         {mailChooserOpen && canSendSheet && (
-          <div className="cad-card col-span-2 p-2.5">
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] font-bold text-[#1E293B]">메일 앱을 골라 주세요</span>
-              <button
-                type="button"
-                onClick={() => setMailChooserOpen(false)}
-                aria-label="메일 선택 닫기"
-                className="rounded p-0.5 text-slate-400 hover:bg-[#f2f6fc]"
-              >
-                <X size={14} />
-              </button>
+          <div
+            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/25 px-3 pb-3"
+            role="presentation"
+            onClick={() => setMailChooserOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label="메일 보내기 방법 선택"
+              className="cad-card w-full max-w-lg p-3"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="flex items-center justify-between">
+                <span className="text-[13px] font-extrabold text-[#1E293B]">메일 앱을 골라 주세요</span>
+                <button
+                  type="button"
+                  onClick={() => setMailChooserOpen(false)}
+                  aria-label="메일 선택 닫기"
+                  className="rounded p-1 text-slate-400 hover:bg-[#f2f6fc]"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+              <div className="mt-2 grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => { setMailChooserOpen(false); void handleMail(); }}
+                  className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg py-3 text-[13px] font-bold transition-transform active:scale-[0.97]"
+                >
+                  <Mail size={16} />
+                  기본 메일 앱
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setMailChooserOpen(false); handleGmail(); }}
+                  className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg py-3 text-[13px] font-bold transition-transform active:scale-[0.97]"
+                >
+                  <ExternalLink size={16} />
+                  Gmail로 열기
+                </button>
+              </div>
+              <p className="mt-2 text-[11px] leading-snug text-slate-500">
+                Gmail은 작성 화면만 열립니다. 엑셀 파일은 다운로드 폴더에서 직접 첨부해 주세요.
+              </p>
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => { setMailChooserOpen(false); void handleMail(); }}
-                className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[12.5px] font-bold transition-transform active:scale-[0.97]"
-              >
-                <Mail size={15} />
-                기본 메일 앱
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMailChooserOpen(false); handleGmail(); }}
-                className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[12.5px] font-bold transition-transform active:scale-[0.97]"
-              >
-                <ExternalLink size={15} />
-                Gmail로 열기
-              </button>
-            </div>
-            <p className="mt-1.5 text-[10.5px] leading-snug text-slate-500">
-              Gmail은 작성 화면만 열립니다. 엑셀 파일은 다운로드 폴더에서 직접 첨부해 주세요.
-            </p>
           </div>
         )}
         <button
