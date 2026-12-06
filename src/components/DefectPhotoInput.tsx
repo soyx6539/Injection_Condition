@@ -1,20 +1,27 @@
 import { useRef } from 'react';
-import { Camera, Images, Trash2, Sparkles, X } from 'lucide-react';
+import { Camera, Images, Trash2, Sparkles, LoaderCircle, X, Settings } from 'lucide-react';
 import { DEFECT_TYPES, SEVERITIES } from '../types';
 import type { DefectType, ReportPhoto, Severity } from '../types';
 
 interface Props {
   photos: ReportPhoto[];
   aiConnected: boolean;
+  /** AI가 분석 중인 사진 id — 해당 사진의 버튼만 로딩으로 바뀌고 중복 클릭을 막는다. */
+  draftingPhotoId?: string | null;
   onAdd: (files: FileList) => void;
   onUpdate: (id: string, patch: Partial<ReportPhoto>) => void;
   onRemove: (id: string) => void;
   onAiDraft: (id: string) => void;
+  /** AI 키가 없을 때 설정 창을 열어 주는 콜백(없으면 안내 문구만 보인다). */
+  onOpenSettings?: () => void;
 }
 
-export function DefectPhotoInput({ photos, aiConnected, onAdd, onUpdate, onRemove, onAiDraft }: Props) {
+export function DefectPhotoInput({
+  photos, aiConnected, draftingPhotoId = null, onAdd, onUpdate, onRemove, onAiDraft, onOpenSettings,
+}: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
+  const drafting = Boolean(draftingPhotoId);
 
   return (
     <div className="space-y-4">
@@ -61,9 +68,22 @@ export function DefectPhotoInput({ photos, aiConnected, onAdd, onUpdate, onRemov
       />
 
       {!aiConnected && (
-        <p className="rounded-xl bg-amber-50 px-3.5 py-2.5 text-[12px] leading-relaxed text-amber-700 print:hidden">
-          Vision AI 키가 연결되지 않았습니다. 아래에서 불량 유형과 코멘트를 직접 입력하면 보고서가 만들어집니다.
-        </p>
+        <div className="flex items-start gap-2 rounded-xl bg-amber-50 px-3.5 py-2.5 print:hidden">
+          <p className="text-[12px] leading-relaxed text-amber-700">
+            Vision AI 키가 연결되지 않았습니다. 불량 유형과 코멘트를 직접 입력해도 보고서가 만들어지고,
+            AI 자동 초안을 쓰려면 키를 연결해 주세요.
+          </p>
+          {onOpenSettings && (
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              className="ml-auto flex shrink-0 items-center gap-1 rounded-lg bg-amber-500 px-2.5 py-1.5 text-[11.5px] font-semibold text-white"
+            >
+              <Settings size={12} />
+              설정 열기
+            </button>
+          )}
+        </div>
       )}
 
       {photos.length === 0 && (
@@ -198,15 +218,25 @@ export function DefectPhotoInput({ photos, aiConnected, onAdd, onUpdate, onRemov
                 <button
                   type="button"
                   onClick={() => onAiDraft(p.id)}
-                  disabled={!aiConnected}
+                  disabled={!aiConnected || drafting}
+                  aria-busy={draftingPhotoId === p.id}
                   className={`flex flex-1 items-center justify-center gap-1.5 rounded-xl py-2.5 text-[12.5px] font-semibold transition-colors ${
-                    aiConnected
-                      ? 'bg-blue-50 text-blue-700 hover:bg-blue-100'
-                      : 'cursor-not-allowed bg-slate-100 text-slate-400'
+                    !aiConnected || drafting
+                      ? 'cursor-not-allowed bg-slate-100 text-slate-400'
+                      : 'bg-blue-50 text-blue-700 hover:bg-blue-100'
                   }`}
                 >
-                  <Sparkles size={14} />
-                  AI 자동 초안
+                  {draftingPhotoId === p.id ? (
+                    <>
+                      <LoaderCircle size={14} className="animate-spin" />
+                      AI 분석 중...
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles size={14} />
+                      AI 자동 초안
+                    </>
+                  )}
                 </button>
                 <button
                   type="button"

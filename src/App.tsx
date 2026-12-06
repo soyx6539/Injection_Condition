@@ -477,6 +477,8 @@ export default function App() {
             tryStage={tryStage}
             onTryStageChange={setTryStage}
             showToast={showToast}
+            aiConnected={aiConnected}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
         )}
       </main>

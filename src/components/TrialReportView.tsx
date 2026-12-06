@@ -8,8 +8,9 @@ import { NamePlateScanner } from './NamePlateScanner';
 import { TryStageSelector } from './TryStageSelector';
 import { ExportButtons } from './ExportButtons';
 import { ReportHistoryPanel } from './ReportHistoryPanel';
-import { deleteReportHistory, getAiKey, loadReportHistory, parseStoredReport, saveReportHistory, type TrialHistoryEntry } from '../storage';
+import { deleteReportHistory, getAiKey, getAiProvider, loadReportHistory, parseStoredReport, saveReportHistory, type TrialHistoryEntry } from '../storage';
 import { downloadReportPptx } from '../pptxExport';
+import { analyzeDefectPhoto } from '../services/defectVision';
 
 interface Props {
   sheet: InjectionSheet;
@@ -19,6 +20,10 @@ interface Props {
   tryStage: string;
   onTryStageChange: (t: string) => void;
   showToast: (msg: string) => void;
+  /** 설정 창에서 AI 키를 저장·삭제하면 App이 즉시 다시 내려 주는 값 */
+  aiConnected: boolean;
+  /** AI 키가 없을 때 설정 창을 바로 열기 위한 콜백 */
+  onOpenSettings?: () => void;
 }
 
 function severityBadgeClass(s: ReportPhoto['severity']): string {
@@ -29,15 +34,17 @@ function severityBadgeClass(s: ReportPhoto['severity']): string {
 
 export function TrialReportView({
   sheet, namePlate, onNamePlateChange, tryStage, onTryStageChange, showToast,
+  aiConnected, onOpenSettings,
 }: Props) {
   const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [photos, setPhotos] = useState<ReportPhoto[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<TrialHistoryEntry[]>(() => loadReportHistory());
+  // AI가 분석 중인 사진 id — 그 사진의 버튼만 'AI 분석 중...'으로 바뀐다.
+  const [draftingPhotoId, setDraftingPhotoId] = useState<string | null>(null);
 
   const mold = sheet.basic.mold.v.trim() || '금형 미지정';
   const resin = sheet.basic.resin.v.trim();
-  const aiConnected = Boolean(getAiKey());
   const modelName = namePlate.modelName;
   const partName = namePlate.partName;
   const codeNo = namePlate.codeNo || sheet.basic.mold.v.trim();
@@ -73,28 +80,49 @@ export function TrialReportView({
     setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
 
-  const handleAiDraft = (id: string) => {
+  /** 불량 사진 한 장을 Vision AI로 분석해 문제점 상세 칸의 초안을 채운다. */
+  const handleAiDraft = async (id: string) => {
     const target = photos.find((p) => p.id === id);
-    if (!target) return;
-    try {
-      const parsed = JSON.parse(localStorage.getItem('trial-ai-last-draft') || 'null');
-      if (parsed && typeof parsed === 'object') {
-        updatePhoto(id, {
-          defects: parsed.defects || [],
-          severity: parsed.severity || target.severity,
-          location: parsed.location || target.location,
-          comment: parsed.comment || target.comment,
-          request: parsed.request || target.request,
-          cause: parsed.cause || target.cause,
-          action: parsed.action || target.action,
-        });
-        showToast('AI 초안을 적용했습니다');
-        return;
-      }
-    } catch {
-      // 파싱 실패 시 안내 문구로 진행
+    if (!target || draftingPhotoId) return;
+    if (!aiConnected) {
+      showToast('Vision AI 키를 먼저 연결해 주세요');
+      onOpenSettings?.();
+      return;
     }
-    showToast('AI 초안은 Vision AI 연결 후 사용할 수 있습니다');
+    setDraftingPhotoId(id);
+    try {
+      const draft = await analyzeDefectPhoto(target, {
+        provider: getAiProvider(),
+        key: getAiKey(),
+        context: {
+          mold,
+          resin,
+          modelName,
+          partName,
+          tryStage,
+          location: target.location,
+          comment: target.comment,
+        },
+      });
+      updatePhoto(id, {
+        defects: draft.defects.length ? draft.defects : target.defects,
+        customDefect: draft.customDefect,
+        severity: draft.severity,
+        location: draft.location || target.location,
+        comment: draft.comment || target.comment,
+        cause: draft.cause,
+        action: draft.action,
+        request: draft.request,
+      });
+      showToast('AI 초안을 작성했습니다');
+    } catch (error) {
+      const detail = error instanceof Error && error.message
+        ? error.message
+        : 'AI 초안을 작성하지 못했습니다. 잠시 뒤 다시 시도해 주세요';
+      showToast(detail);
+    } finally {
+      setDraftingPhotoId(null);
+    }
   };
 
   const handleSave = () => {
@@ -195,10 +223,12 @@ export function TrialReportView({
         <DefectPhotoInput
           photos={photos}
           aiConnected={aiConnected}
+          draftingPhotoId={draftingPhotoId}
           onAdd={addFiles}
           onUpdate={updatePhoto}
           onRemove={(id) => setPhotos((prev) => prev.filter((p) => p.id !== id))}
           onAiDraft={handleAiDraft}
+          onOpenSettings={onOpenSettings}
         />
       </div>
 
