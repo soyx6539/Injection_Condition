@@ -181,22 +181,6 @@ export async function shareReportFile(
   }
 }
 
-export async function shareReport(report: TrialReport, sheet: InjectionSheet): Promise<'shared' | 'copied'> {
-  const text = buildReportText(report, sheet);
-  const title = getReportTitleBase(report);
-  if (navigator.share) {
-    try {
-      await navigator.share({ title, text });
-      return 'shared';
-    } catch {
-      // 사용자 취소 시 아래 복사로 진행하지 않고 종료
-      return 'shared';
-    }
-  }
-  await navigator.clipboard.writeText(text);
-  return 'copied';
-}
-
 export async function copyReportText(report: TrialReport, sheet: InjectionSheet) {
   await navigator.clipboard.writeText(buildReportText(report, sheet));
 }
