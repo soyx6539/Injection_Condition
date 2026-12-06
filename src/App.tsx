@@ -45,6 +45,8 @@ export default function App() {
   const [savingImage, setSavingImage] = useState(false);
   // 캡처하는 동안에만 true: 접힌 섹션을 펼치고, 버튼 같은 화면 크롬을 숨긴다.
   const [capturing, setCapturing] = useState(false);
+  // 사진 AI가 값을 채운 횟수 — 늘어날 때마다 접혀 있던 모든 섹션을 자동으로 펼친다.
+  const [expandAllVersion, setExpandAllVersion] = useState(0);
   const [savedExcelKey, setSavedExcelKey] = useState<string | null>(null);
   const [shareNotice, setShareNotice] = useState<ShareNotice | null>(null);
   const [toast, setToast] = useState('');
@@ -147,6 +149,8 @@ export default function App() {
     sheetRef.current = result.sheet;
     setSheet(result.sheet);
     const { summary } = result;
+    // 값이 하나라도 확인·반영되면, 접혀 있던 계량·히터·게이트·핫러너까지 모두 펼쳐서 보여 준다.
+    if (summary.total > 0) setExpandAllVersion((v) => v + 1);
     if (summary.changed > 0) {
       showToast(`AI가 ${summary.changed}개 항목을 조건표에 채웠습니다`);
     } else if (summary.total > 0) {
@@ -398,7 +402,7 @@ export default function App() {
                   captureMode={capturing}
                 />
               )}
-              <SheetView sheet={sheet} update={updateSheet} forceOpen={capturing} captureMode={capturing} />
+              <SheetView sheet={sheet} update={updateSheet} forceOpen={capturing} captureMode={capturing} expandSignal={expandAllVersion} />
             </div>
             {actionButtons}
           </>

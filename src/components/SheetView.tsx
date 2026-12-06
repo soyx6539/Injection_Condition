@@ -47,6 +47,8 @@ interface Props {
   update: (fn: (draft: InjectionSheet) => void) => void;
   /** 이미지 저장용: 접힌 섹션까지 모두 펼쳐서 캡처한다. */
   forceOpen?: boolean;
+  /** AI 자동 채우기 직후: 접혀 있던 섹션까지 모두 펼친다(값이 바뀔 때마다). */
+  expandSignal?: number;
   /** 이미지 저장용: 네이티브 select는 캡처에 글자가 깨지므로 값만 글자로 그린다. */
   captureMode?: boolean;
 }
@@ -55,6 +57,7 @@ interface HotRunnerProps {
   sheet: InjectionSheet;
   update: (fn: (draft: InjectionSheet) => void) => void;
   forceOpen?: boolean;
+  expandSignal?: number;
 }
 
 function Th({ children }: { children: React.ReactNode }) {
@@ -73,7 +76,7 @@ function TableHead({ children }: { children: React.ReactNode }) {
   );
 }
 
-export function SheetView({ sheet, update, forceOpen = false, captureMode = false }: Props) {
+export function SheetView({ sheet, update, forceOpen = false, captureMode = false, expandSignal = 0 }: Props) {
   const resin = sheet.basic.resin.v;
   const totalCT = (sheet.basic.totalCT ?? { v: '' }).v;
   const { hasMissingTime, hasMissingHoldTime, holdSeconds } = calculateCycleTime(sheet);
@@ -83,7 +86,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
   return (
     <div className="space-y-3">
       <CollapsibleSection
-        forceOpen={forceOpen}
+        forceOpen={forceOpen} expandSignal={expandSignal}
         title={<>수지 정보 <span className="text-xs font-semibold text-slate-400">(수동 입력)</span></>}
         icon={<Info size={18} className={ICON_CLASS} />}
         defaultOpen
@@ -119,7 +122,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
       </CollapsibleSection>
 
       <CollapsibleSection
-        forceOpen={forceOpen}
+        forceOpen={forceOpen} expandSignal={expandSignal}
         title="Cycle Time"
         icon={<Timer size={18} className={ICON_CLASS} />}
         defaultOpen
@@ -179,7 +182,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
       </CollapsibleSection>
 
       <CollapsibleSection
-        forceOpen={forceOpen}
+        forceOpen={forceOpen} expandSignal={expandSignal}
         title={'사출 (1~5차) & 보압 (1~3차)'}
         icon={<Syringe size={18} className={ICON_CLASS} />}
         defaultOpen
@@ -222,7 +225,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection forceOpen={forceOpen} title="계량" icon={<Scale size={18} className={ICON_CLASS} />}>
+      <CollapsibleSection forceOpen={forceOpen} expandSignal={expandSignal} title="계량" icon={<Scale size={18} className={ICON_CLASS} />}>
         <div className="overflow-x-auto">
           <table className="cad-table w-full border-collapse">
             <TableHead>
@@ -254,7 +257,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection forceOpen={forceOpen} title="히터 온도" icon={<Thermometer size={18} className={ICON_CLASS} />}>
+      <CollapsibleSection forceOpen={forceOpen} expandSignal={expandSignal} title="히터 온도" icon={<Thermometer size={18} className={ICON_CLASS} />}>
         <div className="overflow-x-auto">
           <table className="cad-table w-full min-w-[380px] border-collapse">
             <TableHead>
@@ -280,7 +283,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
         </div>
       </CollapsibleSection>
 
-      <CollapsibleSection forceOpen={forceOpen} title="사출게이트 (1~16번)" icon={<DoorOpen size={18} className={ICON_CLASS} />}>
+      <CollapsibleSection forceOpen={forceOpen} expandSignal={expandSignal} title="사출게이트 (1~16번)" icon={<DoorOpen size={18} className={ICON_CLASS} />}>
         <div className="overflow-x-auto">
           <table className="cad-table w-full min-w-[320px] border-collapse">
             <TableHead>
@@ -320,12 +323,12 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
         </div>
       </CollapsibleSection>
 
-      <HotRunnerSection sheet={sheet} update={update} forceOpen={forceOpen} />
+      <HotRunnerSection sheet={sheet} update={update} forceOpen={forceOpen} expandSignal={expandSignal} />
     </div>
   );
 }
 
-function HotRunnerSection({ sheet, update, forceOpen }: HotRunnerProps) {
+function HotRunnerSection({ sheet, update, forceOpen, expandSignal = 0 }: HotRunnerProps) {
   const usedCount = sheet.hotRunner.filter((zone) => zone.used.v === '사용').length;
   const zoneCount = sheet.hotRunner.length;
   const zonesPerColumn = 12;
@@ -333,7 +336,7 @@ function HotRunnerSection({ sheet, update, forceOpen }: HotRunnerProps) {
 
   return (
     <CollapsibleSection
-      forceOpen={forceOpen}
+      forceOpen={forceOpen} expandSignal={expandSignal}
       title={`핫러너 (${zoneCount}존 · 사용 ${usedCount}존)`}
       icon={<Flame size={18} className={ICON_CLASS} />}
     >
