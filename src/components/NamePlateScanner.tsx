@@ -149,6 +149,8 @@ export function NamePlateScanner({ value, onChange, showToast, captureMode = fal
   const [status, setStatus] = useState('');
   // 인식된 값이 있으면 결과 카드만 보여 주고, 재촬영을 누른 동안만 촬영/업로드 버튼을 다시 연다.
   const [retake, setRetake] = useState(false);
+  // 명판 사진이 없을 때만 쓰는 직접 입력칸 — 기본은 접어 두고, 필요한 사람만 펼친다.
+  const [manualOpen, setManualOpen] = useState(false);
 
   const recognized = Boolean(value.modelName || value.partName || value.codeNo);
   const showUploader = !recognized || retake;
@@ -332,13 +334,16 @@ export function NamePlateScanner({ value, onChange, showToast, captureMode = fal
             <img src={preview} alt="name plate 미리보기" className="cad-field mt-2.5 h-20 w-full rounded-md object-contain" />
           )}
           {/* 명판 사진이 없을 때도 모델명·품명·Code-No.를 직접 넣을 수 있게 — 보고서 탭의 옛 메타 카드를 대신한다. */}
-          <div className="mt-2.5 border-t border-slate-100 pt-1.5 capture-hide">
-            <p className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 capture-hide">
-              <Pencil size={11} className="shrink-0" />
-              명판이 없으면 직접 입력
-            </p>
-            {plateRows}
-          </div>
+          <button
+            type="button"
+            aria-expanded={manualOpen}
+            onClick={() => setManualOpen((open) => !open)}
+            className="mt-2 flex items-center gap-1 text-[11.5px] font-semibold text-slate-500 transition-colors hover:text-[#1D4ED8] capture-hide"
+          >
+            <Pencil size={11} className="shrink-0" />
+            {manualOpen ? '직접 입력 접기' : '명판 없이 직접 입력'}
+          </button>
+          {manualOpen && <div className="mt-1 capture-hide">{plateRows}</div>}
         </>
       )}
     </div>
