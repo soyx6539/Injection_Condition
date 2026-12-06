@@ -6,6 +6,9 @@ import { Info, Syringe, Scale, Thermometer, DoorOpen, Flame, Timer } from 'lucid
 
 const RESIN_OPTIONS = ['ABS', 'PP', 'PC', 'PMMA', 'POM', 'PA'];
 const GATE_MODES = ['A', 'B', 'C'];
+const HOT_RUNNER_USED_OPTIONS = ['사용', '미사용'];
+const TABLE_SELECT_CLASS = 'w-full min-w-0 cursor-pointer appearance-none rounded bg-transparent px-1 py-1 text-center text-[12px] text-slate-800 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#dbe6ff]';
+const TABLE_SELECT_CAPTURE_CLASS = 'px-1 py-1 text-center text-[12px] text-slate-800';
 const CYCLE_TIME_FIELDS = [
   ['형폐', 'closeTime'],
   ['사출', 'injectTime'],
@@ -58,6 +61,7 @@ interface HotRunnerProps {
   update: (fn: (draft: InjectionSheet) => void) => void;
   forceOpen?: boolean;
   expandSignal?: number;
+  captureMode?: boolean;
 }
 
 function Th({ children }: { children: React.ReactNode }) {
@@ -259,7 +263,14 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
 
       <CollapsibleSection forceOpen={forceOpen} expandSignal={expandSignal} title="히터 온도" icon={<Thermometer size={18} className={ICON_CLASS} />}>
         <div className="overflow-x-auto">
-          <table className="cad-table w-full min-w-[380px] border-collapse">
+          <table className="cad-table w-full table-fixed border-collapse [&_th]:px-1 [&_td>button]:px-1 [&_td>input]:px-1">
+            <colgroup>
+              <col className="w-[24%]" />
+              <col className="w-[16%]" />
+              <col className="w-[22%]" />
+              <col className="w-[22%]" />
+              <col className="w-[16%]" />
+            </colgroup>
             <TableHead>
               <Th>구분</Th><Th>사용</Th><Th>현재온도</Th><Th>설정온도</Th><Th>오차</Th>
             </TableHead>
@@ -270,7 +281,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
 
                 return (
                   <tr key={h.name} className="odd:bg-[#f4f7fb]">
-                    <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-slate-700">{h.name}</td>
+                    <td className="break-words border-b border-[#e6ecf3] px-1 py-1 text-[12px] font-bold text-slate-700">{h.name}</td>
                     <RowCell value={h.used.v} onChange={(v) => update((d) => { d.heaters[i].used = { v }; })} />
                     <RowCell value={h.currentTemp.v} onChange={(v) => update((d) => { d.heaters[i].currentTemp = { v }; })} />
                     <RowCell value={h.setTemp.v} onChange={(v) => update((d) => { d.heaters[i].setTemp = { v }; })} />
@@ -298,7 +309,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
                   </td>
                   <td className="border-b border-[#e6ecf3] p-0">
                     {captureMode ? (
-                      <div className="px-1 py-1 text-center text-[12px] text-slate-800">{getGateMode(g.select.v) || '—'}</div>
+                      <div className={TABLE_SELECT_CAPTURE_CLASS}>{getGateMode(g.select.v) || '—'}</div>
                     ) : (
                       <select
                         aria-label={`${g.no} Mode`}
@@ -307,7 +318,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
                           const v = event.currentTarget.value;
                           update((d) => { d.gates[i].select = { v }; });
                         }}
-                        className="w-full min-w-0 cursor-pointer appearance-none rounded bg-transparent px-1 py-1 text-center text-[12px] text-slate-800 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#dbe6ff]"
+                        className={TABLE_SELECT_CLASS}
                       >
                         <option value="" aria-label="선택 해제">—</option>
                         {GATE_MODES.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
@@ -323,12 +334,12 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
         </div>
       </CollapsibleSection>
 
-      <HotRunnerSection sheet={sheet} update={update} forceOpen={forceOpen} expandSignal={expandSignal} />
+      <HotRunnerSection sheet={sheet} update={update} forceOpen={forceOpen} expandSignal={expandSignal} captureMode={captureMode} />
     </div>
   );
 }
 
-function HotRunnerSection({ sheet, update, forceOpen, expandSignal = 0 }: HotRunnerProps) {
+function HotRunnerSection({ sheet, update, forceOpen, expandSignal = 0, captureMode = false }: HotRunnerProps) {
   const usedCount = sheet.hotRunner.filter((zone) => zone.used.v === '사용').length;
   const zoneCount = sheet.hotRunner.length;
   const zonesPerColumn = 12;
@@ -353,7 +364,24 @@ function HotRunnerSection({ sheet, update, forceOpen, expandSignal = 0 }: HotRun
                   return (
                     <tr key={zone.no} className="odd:bg-[#f4f7fb]">
                       <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-[#1D4ED8]">{Number(zone.no)}</td>
-                      <RowCell value={zone.used.v} onChange={(v) => update((d) => { d.hotRunner[index].used = { v }; })} />
+                      <td className="border-b border-[#e6ecf3] p-0">
+                        {captureMode ? (
+                          <div className={TABLE_SELECT_CAPTURE_CLASS}>{zone.used.v || '—'}</div>
+                        ) : (
+                          <select
+                            aria-label={`핫러너 ${Number(zone.no)}존 사용`}
+                            value={HOT_RUNNER_USED_OPTIONS.includes(zone.used.v) ? zone.used.v : ''}
+                            onChange={(event) => {
+                              const v = event.currentTarget.value;
+                              update((d) => { d.hotRunner[index].used = { v }; });
+                            }}
+                            className={TABLE_SELECT_CLASS}
+                          >
+                            <option value="" aria-label="선택 해제">—</option>
+                            {HOT_RUNNER_USED_OPTIONS.map((option) => <option key={option} value={option}>{option}</option>)}
+                          </select>
+                        )}
+                      </td>
                       <RowCell value={zone.setTemp.v} onChange={(v) => update((d) => { d.hotRunner[index].setTemp = { v }; })} />
                     </tr>
                   );
