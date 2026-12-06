@@ -46,6 +46,10 @@ export function TrialReportView({
   // 명판을 찍어 값이 하나라도 들어왔으면 보고서 안에서는 결과만 보여 주고,
   // 비어 있을 때만 보고서에서 직접 입력할 수 있게 한다(명판 카드와 입력란이 겹치지 않게).
   const plateRecognized = Boolean(namePlate.modelName || namePlate.partName || namePlate.codeNo);
+  // 실제로 사진에서 읽힌 경우에만 보고서 입력란을 읽기 전용으로 바꿈다 — 보고서에서 직접
+  // 타이핑하는 중에 입력란이 사라지지 않도록, 입력한 값만으로는 바꾸지 않는다.
+  const [photoRecognized, setPhotoRecognized] = useState(false);
+  const showPlateSummary = photoRecognized && plateRecognized;
 
   const report = { mold, resin, modelName, partName, codeNo, tryStage, date, photos };
 
@@ -154,7 +158,12 @@ export function TrialReportView({
 
       {/* 사출조건표 탭과 같은 순서·같은 카드: 명판을 찍거나 올리면 아래 보고서에 바로 반영된다. */}
       <div ref={plateCardRef} className="print:hidden">
-        <NamePlateScanner value={namePlate} onChange={onNamePlateChange} showToast={showToast} />
+        <NamePlateScanner
+          value={namePlate}
+          onChange={onNamePlateChange}
+          showToast={showToast}
+          onRecognized={() => setPhotoRecognized(true)}
+        />
       </div>
       <div className="cad-card print:hidden">
         <TryStageSelector value={tryStage} onChange={onTryStageChange} />
@@ -178,7 +187,7 @@ export function TrialReportView({
             <div className="text-[11px] font-medium text-slate-500">수지 (자동 연동)</div>
             <div className="text-[14px] font-bold text-slate-800">{resin || '—'}</div>
           </div>
-          {plateRecognized ? (
+          {showPlateSummary ? (
             <div className="cad-field col-span-2 rounded-md px-3 py-2 print:hidden">
               <div className="flex items-center justify-between gap-2">
                 <div className="text-[11px] font-medium text-slate-500">명판 정보 (위 카드와 연동)</div>

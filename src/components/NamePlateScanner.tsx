@@ -14,6 +14,8 @@ interface Props {
   showToast: (message: string) => void;
   /** 이미지로 저장할 때: 버튼·안내 없이 명판 정보만 깔끔하게 보여 준다. */
   captureMode?: boolean;
+  /** 사진에서 명판을 실제로 읽었을 때 알린다(보고서 탭이 입력란을 읽기 전용으로 바꾼다). */
+  onRecognized?: () => void;
 }
 
 interface AiResponse {
@@ -139,7 +141,7 @@ async function recognizeWithOpenAi(dataUrl: string, key: string): Promise<NamePl
   return normalizeResult(parseJsonText(text));
 }
 
-export function NamePlateScanner({ value, onChange, showToast, captureMode = false }: Props) {
+export function NamePlateScanner({ value, onChange, showToast, captureMode = false, onRecognized }: Props) {
   const cameraRef = useRef<HTMLInputElement>(null);
   const uploadRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
@@ -183,6 +185,7 @@ export function NamePlateScanner({ value, onChange, showToast, captureMode = fal
           codeNo: result.codeNo || value.codeNo,
         };
         onChange(merged);
+        onRecognized?.();
         setStatus('인식 완료');
         setRetake(false);
         showToast('name plate 정보를 자동 입력했습니다');
