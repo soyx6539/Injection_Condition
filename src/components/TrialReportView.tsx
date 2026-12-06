@@ -1,5 +1,5 @@
-import { useMemo, useRef, useState } from 'react';
-import { History, FileText, CalendarDays, Presentation, Pencil } from 'lucide-react';
+import { useMemo, useState } from 'react';
+import { History, FileText, CalendarDays, Presentation } from 'lucide-react';
 import type { InjectionSheet, NamePlateInfo, ReportPhoto } from '../types';
 import { toTryStage } from '../types';
 import { buildReportText, copyReportText, openReportMail, printReport, shareReport, SEVERITY_ORDER } from '../reportUtils';
@@ -34,8 +34,6 @@ export function TrialReportView({
   const [photos, setPhotos] = useState<ReportPhoto[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<TrialHistoryEntry[]>(() => loadReportHistory());
-  // 명판 카드로 내려가기 위한 참조 — 보고서 안의 "명판 카드에서 수정"에서 쓴다.
-  const plateCardRef = useRef<HTMLDivElement>(null);
 
   const mold = sheet.basic.mold.v.trim() || '금형 미지정';
   const resin = sheet.basic.resin.v.trim();
@@ -43,14 +41,6 @@ export function TrialReportView({
   const modelName = namePlate.modelName;
   const partName = namePlate.partName;
   const codeNo = namePlate.codeNo || sheet.basic.mold.v.trim();
-  // 명판을 찍어 값이 하나라도 들어왔으면 보고서 안에서는 결과만 보여 주고,
-  // 비어 있을 때만 보고서에서 직접 입력할 수 있게 한다(명판 카드와 입력란이 겹치지 않게).
-  const plateRecognized = Boolean(namePlate.modelName || namePlate.partName || namePlate.codeNo);
-  // 실제로 사진에서 읽힌 경우에만 보고서 입력란을 읽기 전용으로 바꿈다 — 보고서에서 직접
-  // 타이핑하는 중에 입력란이 사라지지 않도록, 입력한 값만으로는 바꾸지 않는다.
-  const [photoRecognized, setPhotoRecognized] = useState(false);
-  const showPlateSummary = photoRecognized && plateRecognized;
-
   const report = { mold, resin, modelName, partName, codeNo, tryStage, date, photos };
 
   const addFiles = (files: FileList) => {
@@ -156,20 +146,34 @@ export function TrialReportView({
         </button>
       </div>
 
-      {/* 사출조건표 탭과 같은 순서·같은 카드: 명판을 찍거나 올리면 아래 보고서에 바로 반영된다. */}
-      <div ref={plateCardRef} className="print:hidden">
+      {/* 사출조건표 탭과 같은 순서·같은 카드: 명판을 찍거나 올리면 보고서에 바로 반영된다. */}
+      <div className="print:hidden">
         <NamePlateScanner
           value={namePlate}
           onChange={onNamePlateChange}
           showToast={showToast}
-          onRecognized={() => setPhotoRecognized(true)}
         />
       </div>
       <div className="cad-card print:hidden">
         <TryStageSelector value={tryStage} onChange={onTryStageChange} />
+        {/* 차수와 함께 보고서 제목·파일명에 들어가는 작성일 — 위 카드와 같은 칸에 모아 둔다. */}
+        <label className="mx-3 mb-3 flex items-center justify-between gap-3 border-t border-slate-100 pt-2.5">
+          <span className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-500">
+            <CalendarDays size={13} className="text-[#1D4ED8]" />
+            작성일
+          </span>
+          <input
+            type="date"
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+            aria-label="보고서 작성일"
+            className="cad-field rounded-md px-2.5 py-1.5 text-[13px] font-bold text-slate-700 outline-none"
+          />
+        </label>
       </div>
 
-      <div className="report-sheet cad-card p-4">
+      {/* 화면에서는 위 명판·차수 카드가 같은 정보를 보여 주므로, A4 인쇄에만 들어가는 보고서 머리말. */}
+      <div className="report-sheet cad-card hidden p-4 print:block">
         <div className="mb-3 flex items-baseline justify-between border-b border-[#cbd5e1] pb-3">
           <div>
             <div className="text-[10px] font-bold uppercase tracking-[0.18em] text-[#1D4ED8]">Trial Report</div>
@@ -177,94 +181,13 @@ export function TrialReportView({
           </div>
           <div className="cad-mono cad-plate rounded-md px-3 py-1.5 text-[15px] font-bold text-white">{tryStage}</div>
         </div>
-
         <div className="grid grid-cols-2 gap-2.5">
-          <div className="cad-field rounded-md px-3 py-2">
-            <div className="text-[11px] font-medium text-slate-500">금형데이터 (연동)</div>
-            <div className="text-[14px] font-bold text-slate-800">{mold}</div>
-          </div>
-          <div className="cad-field rounded-md px-3 py-2">
-            <div className="text-[11px] font-medium text-slate-500">수지 (자동 연동)</div>
-            <div className="text-[14px] font-bold text-slate-800">{resin || '—'}</div>
-          </div>
-          {showPlateSummary ? (
-            <div className="cad-field col-span-2 rounded-md px-3 py-2 print:hidden">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[11px] font-medium text-slate-500">명판 정보 (위 카드와 연동)</div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    // 명판 카드에서 다시 찍거나 고칠 수 있게 위로 올린다.
-                    plateCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                  }}
-                  className="print:hidden flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8] transition-colors hover:bg-white"
-                >
-                  <Pencil size={11} />
-                  명판 카드에서 수정
-                </button>
-              </div>
-              <div className="divide-y divide-slate-100">
-                <SummaryRow label="모델명" value={modelName} />
-                <SummaryRow label="품명" value={partName} />
-                <SummaryRow label="Code-No." value={codeNo} />
-              </div>
-            </div>
-          ) : (
-            <>
-              <div className="cad-field rounded-md px-3 py-2">
-                <div className="text-[11px] font-medium text-slate-500">모델명</div>
-                <input
-                  type="text"
-                  value={modelName}
-                  onChange={(e) => onNamePlateChange({ ...namePlate, modelName: e.target.value })}
-                  placeholder="모델명 입력"
-                  className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                />
-              </div>
-              <div className="cad-field rounded-md px-3 py-2">
-                <div className="text-[11px] font-medium text-slate-500">품명</div>
-                <input
-                  type="text"
-                  value={partName}
-                  onChange={(e) => onNamePlateChange({ ...namePlate, partName: e.target.value })}
-                  placeholder="품명 입력"
-                  className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                />
-              </div>
-              <div className="cad-field col-span-2 rounded-md px-3 py-2">
-                <div className="text-[11px] font-medium text-slate-500">Code-No. (기본값: 금형데이터 자동 연동)</div>
-                <input
-                  type="text"
-                  value={codeNo}
-                  onChange={(e) => onNamePlateChange({ ...namePlate, codeNo: e.target.value })}
-                  placeholder="Code-No. 입력"
-                  className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none placeholder:font-normal placeholder:text-slate-400"
-                />
-              </div>
-            </>
-          )}
-          <div className="cad-field rounded-md px-3 py-2 print:hidden">
-            <div className="text-[11px] font-medium text-slate-500">트라이 차수 (Try)</div>
-            <div className="cad-mono text-[13.5px] font-bold text-[#1D4ED8]">{tryStage}</div>
-          </div>
-          <div className="cad-field rounded-md px-3 py-2 print:hidden">
-            <div className="mb-0.5 flex items-center gap-1 text-[11px] font-medium text-slate-500">
-              <CalendarDays size={12} />
-              작성일
-            </div>
-            <input
-              type="date"
-              value={date}
-              onChange={(e) => setDate(e.target.value)}
-              className="w-full bg-transparent text-[13px] font-semibold text-slate-800 outline-none"
-            />
-          </div>
-          <div className="cad-field col-span-2 hidden rounded-md px-3 py-2 print:block">
-            <div className="text-[11px] font-medium text-slate-500">모델명 / 품명 / Code-No. / 차수 / 작성일</div>
-            <div className="text-[13px] font-semibold text-slate-800">
-              {modelName || '—'} / {partName || '—'} / {codeNo || '—'} / {tryStage} / {date || '—'}
-            </div>
-          </div>
+          <MetaField label="금형데이터 (연동)" value={mold} />
+          <MetaField label="수지 (자동 연동)" value={resin} />
+          <MetaField label="모델명" value={modelName} />
+          <MetaField label="품명" value={partName} />
+          <MetaField label="Code-No." value={codeNo} />
+          <MetaField label="작성일" value={date} />
         </div>
       </div>
 
@@ -364,14 +287,12 @@ export function TrialReportView({
   );
 }
 
-/** 보고서 안에서 명판 값을 읽기 전용으로 보여 주는 한 줄. 수정은 위 명판 카드에서 한다. */
-function SummaryRow({ label, value }: { label: string; value: string }) {
+/** A4 인쇄 머리말에 들어가는 한 칸(화면에는 나오지 않는다). */
+function MetaField({ label, value }: { label: string; value: string }) {
   return (
-    <div className="flex items-baseline gap-3 py-1.5">
-      <span className="w-[68px] shrink-0 text-[11.5px] font-semibold text-slate-500">{label}</span>
-      <span className={`min-w-0 flex-1 break-words text-[13.5px] font-bold ${value ? 'text-slate-800' : 'text-slate-300'}`}>
-        {value || '—'}
-      </span>
+    <div className="cad-field rounded-md px-3 py-2">
+      <div className="text-[11px] font-medium text-slate-500">{label}</div>
+      <div className="text-[13.5px] font-bold text-slate-800">{value || '—'}</div>
     </div>
   );
 }

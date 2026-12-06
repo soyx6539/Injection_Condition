@@ -203,6 +203,29 @@ export function NamePlateScanner({ value, onChange, showToast, captureMode = fal
     reader.readAsDataURL(file);
   };
 
+  const plateRows = (
+    <div className="divide-y divide-slate-100">
+      <PlateRow
+        label="모델명"
+        value={value.modelName}
+        placeholder="모델명"
+        onChange={(text) => onChange({ ...value, modelName: text })}
+      />
+      <PlateRow
+        label="품명"
+        value={value.partName}
+        placeholder="품명"
+        onChange={(text) => onChange({ ...value, partName: text })}
+      />
+      <PlateRow
+        label="Code-No."
+        value={value.codeNo}
+        placeholder="Code-No."
+        onChange={(text) => onChange({ ...value, codeNo: text })}
+      />
+    </div>
+  );
+
   return (
     <div className="cad-card p-3.5">
       {!showUploader && (
@@ -225,26 +248,7 @@ export function NamePlateScanner({ value, onChange, showToast, captureMode = fal
               재촬영
             </button>
           </div>
-          <div className="divide-y divide-slate-100">
-            <PlateRow
-              label="모델명"
-              value={value.modelName}
-              placeholder="모델명"
-              onChange={(text) => onChange({ ...value, modelName: text })}
-            />
-            <PlateRow
-              label="품명"
-              value={value.partName}
-              placeholder="품명"
-              onChange={(text) => onChange({ ...value, partName: text })}
-            />
-            <PlateRow
-              label="Code-No."
-              value={value.codeNo}
-              placeholder="Code-No."
-              onChange={(text) => onChange({ ...value, codeNo: text })}
-            />
-          </div>
+          {plateRows}
           <p className="mt-2 flex items-center gap-1 text-[11px] text-slate-400 capture-hide">
             <Pencil size={11} className="shrink-0" />
             값이 다르면 탭해서 수정할 수 있습니다
@@ -327,6 +331,14 @@ export function NamePlateScanner({ value, onChange, showToast, captureMode = fal
           {preview && (
             <img src={preview} alt="name plate 미리보기" className="cad-field mt-2.5 h-20 w-full rounded-md object-contain" />
           )}
+          {/* 명판 사진이 없을 때도 모델명·품명·Code-No.를 직접 넣을 수 있게 — 보고서 탭의 옛 메타 카드를 대신한다. */}
+          <div className="mt-2.5 border-t border-slate-100 pt-1.5 capture-hide">
+            <p className="flex items-center gap-1 text-[11px] font-semibold text-slate-400 capture-hide">
+              <Pencil size={11} className="shrink-0" />
+              명판이 없으면 직접 입력
+            </p>
+            {plateRows}
+          </div>
         </>
       )}
     </div>
