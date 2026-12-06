@@ -417,7 +417,7 @@ export default function App() {
               <Camera size={19} />
             </div>
             <div>
-              <h1 className="text-[17px] font-extrabold leading-tight tracking-tight text-[#1E293B]">사출조건 스냅</h1>
+              <h1 className="text-[17px] font-extrabold leading-tight tracking-tight text-[#1E293B]">사출조건 자동 입력</h1>
               <p className="text-[11px] leading-tight font-medium text-slate-500">사진 한 장, 조건표 자동 정리</p>
             </div>
           </div>
