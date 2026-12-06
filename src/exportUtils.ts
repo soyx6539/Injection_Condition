@@ -129,7 +129,7 @@ export async function createExcelFile(
   date = new Date(),
 ): Promise<ExcelFile> {
   const fileName = getExcelFileName(sheet, namePlate, tryStage, date);
-  const blob = await createSheetWorkbook(sheetRows(sheet, excelMeasurement));
+  const blob = await createSheetWorkbook(sheet, namePlate, tryStage, date);
   const file = new File([blob], fileName, { type: XLSX_MIME });
   return { file, fileName, blob };
 }
