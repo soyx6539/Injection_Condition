@@ -191,6 +191,12 @@ body {
   display: none !important;
 }
 
+/* 트라이 차수 드롭다운: 캡처에는 펼친 목록 없이 현재 선택값만 남긴다. */
+.capture-mode .try-stage-menu,
+.capture-mode .try-stage-caret {
+  display: none !important;
+}
+
 @media (min-width: 640px) {
   body {
     -webkit-user-select: none;
