@@ -269,10 +269,11 @@ export function canShareExcelFile(file: File): boolean {
   }
 }
 
-async function shareWithFiles(file: File, title: string, text: string): Promise<boolean> {
+async function shareWithFiles(file: File, title: string, text?: string): Promise<boolean> {
   const nav = navigator as ShareNavigator;
   try {
-    await nav.share!({ files: [file], title, text });
+    // text 가 없으면 넘기지 않는다. (메일 앱 본문을 빈 칸으로 열기 위함)
+    await nav.share!({ files: [file], title, ...(text ? { text } : {}) });
     return true;
   } catch (error) {
     if (isAbortError(error)) throw error; // 사용자가 공유 창을 닫음
@@ -284,42 +285,42 @@ export type MailOutcome = 'shared' | 'text' | 'cancelled';
 
 /**
  * 메일로 보내기. 파일 첨부 공유를 지원하는 브라우저에서는 .xlsx 파일을 첨부해 공유 창(메일 앱 포함)을 연다.
- * 지원하지 않는 PC 등에서는 기존처럼 텍스트 요약을 담은 mailto: 로 연다.
+ * 지원하지 않는 PC 등에서는 제목만 담은 mailto: 로 연다.
+ * 메일 본문은 비워 둔다 — 조건표 요약은 첨부한 엑셀에 있고, 빈 칸으로 열려야 바로 쓰기 편하다.
  */
 export async function openMail(
-  sheet: InjectionSheet,
-  namePlate: NamePlateInfo,
+  _sheet: InjectionSheet,
+  _namePlate: NamePlateInfo,
   ready: ExcelFile,
 ): Promise<MailOutcome> {
-  const text = buildMailSummary(sheet);
   const excel = ready;
   const title = `${excel.fileName.replace(/\.xlsx$/i, '')} 사출 조건`;
   if (canShareExcelFile(excel.file)) {
     try {
-      if (await shareWithFiles(excel.file, title, text)) return 'shared';
+      if (await shareWithFiles(excel.file, title)) return 'shared';
     } catch (error) {
       if (isAbortError(error)) return 'cancelled';
     }
   }
 
-  window.location.href = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+  window.location.href = `mailto:?subject=${encodeURIComponent(title)}`;
   return 'text';
 }
 
 export type ShareOutcome = 'shared' | 'text' | 'copied' | 'cancelled';
 
-/** Gmail 작성 화면 주소. 제목·본문을 미리 채워 바로 쓰기만 하면 되게 한다. */
-export function buildGmailUrl(title: string, text: string): string {
-  return `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+/** Gmail 작성 화면 주소. 제목만 미리 채우고 본문은 빈 칸으로 연다. */
+export function buildGmailUrl(title: string): string {
+  return `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(title)}`;
 }
 
 /**
  * Gmail 작성 화면을 새 탭으로 연다.
  * Gmail 웹은 주소로 첨부 파일을 넘길 수 없으므로, 저장해 둔 엑셀 파일은 사용자가 직접 첨부한다.
  */
-export function openGmail(sheet: InjectionSheet, _namePlate: NamePlateInfo, ready: ExcelFile): void {
+export function openGmail(_sheet: InjectionSheet, _namePlate: NamePlateInfo, ready: ExcelFile): void {
   const title = `${ready.fileName.replace(/\.xlsx$/i, '')} 사출 조건`;
-  window.open(buildGmailUrl(title, buildMailSummary(sheet)), '_blank', 'noopener,noreferrer');
+  window.open(buildGmailUrl(title), '_blank', 'noopener,noreferrer');
 }
 
 /**
