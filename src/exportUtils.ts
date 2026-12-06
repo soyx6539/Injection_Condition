@@ -308,6 +308,20 @@ export async function openMail(
 
 export type ShareOutcome = 'shared' | 'text' | 'copied' | 'cancelled';
 
+/** Gmail 작성 화면 주소. 제목·본문을 미리 채워 바로 쓰기만 하면 되게 한다. */
+export function buildGmailUrl(title: string, text: string): string {
+  return `https://mail.google.com/mail/?view=cm&fs=1&su=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+}
+
+/**
+ * Gmail 작성 화면을 새 탭으로 연다.
+ * Gmail 웹은 주소로 첨부 파일을 넘길 수 없으므로, 저장해 둔 엑셀 파일은 사용자가 직접 첨부한다.
+ */
+export function openGmail(sheet: InjectionSheet, _namePlate: NamePlateInfo, ready: ExcelFile): void {
+  const title = `${ready.fileName.replace(/\.xlsx$/i, '')} 사출 조건`;
+  window.open(buildGmailUrl(title, buildMailSummary(sheet)), '_blank', 'noopener,noreferrer');
+}
+
 /**
  * 폰 공유하기. 파일 첨부 공유가 가능하면 .xlsx 파일을 첨부해 공유 창을 열고,
  * 아니면 텍스트 공유 → 클립보드 복사 순서로 내려간다.

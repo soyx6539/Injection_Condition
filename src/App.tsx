@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Settings, History, Download, Mail, Share2, Camera, ImageDown,
+  Settings, History, Download, Mail, Share2, Camera, ImageDown, ExternalLink, X,
 } from 'lucide-react';
 import type { HistoryEntry, InjectionSheet, NamePlateInfo, SheetPhoto, SheetPhotoTag } from './types';
 import { createSampleSheet, emptySheet } from './sampleData';
 import { syncTotalCT } from './cycleTime';
 import {
-  createExcelFile, downloadExcel, openMail, shareSheet, FILE_SHARE_FALLBACK_NOTICE,
+  createExcelFile, downloadExcel, openMail, openGmail, shareSheet, FILE_SHARE_FALLBACK_NOTICE,
   MAIL_ATTACH_TOAST, getImageFileName, resolveMailAttachFileName, type ExcelFile,
 } from './exportUtils';
 import { saveSheetImage } from './imageExport';
@@ -49,6 +49,8 @@ export default function App() {
   const [expandAllVersion, setExpandAllVersion] = useState(0);
   const [savedExcelKey, setSavedExcelKey] = useState<string | null>(null);
   const [shareNotice, setShareNotice] = useState<ShareNotice | null>(null);
+  // 메일로 보내기: 기본 메일 앱(mailto)과 Gmail 중 고르는 작은 선택 메뉴를 연다.
+  const [mailChooserOpen, setMailChooserOpen] = useState(false);
   const [toast, setToast] = useState('');
   const captureRef = useRef<HTMLDivElement>(null);
   const toastTimerRef = useRef<number | null>(null);
@@ -234,6 +236,18 @@ export default function App() {
     }
   }, [canSendSheet, readyExcelFile, sheet, namePlate, tryStage, showToast]);
 
+  /** Gmail 작성 화면 열기. 주소로는 파일을 넘길 수 없어 엑셀은 직접 첨부하도록 안내한다. */
+  const handleGmail = useCallback(() => {
+    if (!canSendSheet) return;
+    const cached = savedExcelRef.current;
+    const excel = cached && cached.key === excelKey ? cached.excel : null;
+    // 클릭과 같은 순간에 창을 열어야 팝업 차단에 걸리지 않는다.
+    if (!excel) return;
+    openGmail(sheet, namePlate, excel);
+    setShareNotice({ kind: 'mail', fileName: resolveMailAttachFileName(excel, sheet, namePlate, tryStage) });
+    showToast(MAIL_ATTACH_TOAST, 4500);
+  }, [canSendSheet, excelKey, sheet, namePlate, tryStage, showToast]);
+
   const handleShare = useCallback(async () => {
     if (!canSendSheet) return;
     try {
@@ -278,13 +292,50 @@ export default function App() {
         </button>
         <button
           type="button"
-          onClick={() => { void handleMail(); }}
+          onClick={() => setMailChooserOpen((open) => !open)}
           disabled={!canSendSheet}
+          aria-expanded={mailChooserOpen}
           className="cad-btn-secondary flex items-center justify-center gap-2 rounded-lg py-3 text-[14px] font-bold transition-transform active:scale-[0.97] disabled:opacity-50"
         >
           <Mail size={17} />
           메일로 보내기
         </button>
+        {mailChooserOpen && canSendSheet && (
+          <div className="cad-card col-span-2 p-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] font-bold text-[#1E293B]">메일 앱을 골라 주세요</span>
+              <button
+                type="button"
+                onClick={() => setMailChooserOpen(false)}
+                aria-label="메일 선택 닫기"
+                className="rounded p-0.5 text-slate-400 hover:bg-[#f2f6fc]"
+              >
+                <X size={14} />
+              </button>
+            </div>
+            <div className="mt-2 grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={() => { setMailChooserOpen(false); void handleMail(); }}
+                className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[12.5px] font-bold transition-transform active:scale-[0.97]"
+              >
+                <Mail size={15} />
+                기본 메일 앱
+              </button>
+              <button
+                type="button"
+                onClick={() => { setMailChooserOpen(false); handleGmail(); }}
+                className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg py-2.5 text-[12.5px] font-bold transition-transform active:scale-[0.97]"
+              >
+                <ExternalLink size={15} />
+                Gmail로 열기
+              </button>
+            </div>
+            <p className="mt-1.5 text-[10.5px] leading-snug text-slate-500">
+              Gmail은 작성 화면만 열립니다. 엑셀 파일은 다운로드 폴더에서 직접 첨부해 주세요.
+            </p>
+          </div>
+        )}
         <button
           type="button"
           onClick={() => { void handleShare(); }}
@@ -303,7 +354,7 @@ export default function App() {
         )}
       </div>
     ),
-    [saveExcelFile, saveImageFile, handleMail, handleShare, savingExcel, savingImage, canSendSheet, excelKey, savedExcelKey, shareNotice]
+    [saveExcelFile, saveImageFile, handleMail, handleGmail, handleShare, savingExcel, savingImage, canSendSheet, excelKey, savedExcelKey, shareNotice, mailChooserOpen]
   );
 
   const captureDate = new Date().toLocaleDateString('ko-KR', { year: 'numeric', month: '2-digit', day: '2-digit' });
