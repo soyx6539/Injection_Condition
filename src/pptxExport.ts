@@ -1,6 +1,9 @@
 import PptxGenJS from 'pptxgenjs';
 import type { TrialReport } from './types';
 import { SEVERITY_ORDER, getReportFileName, getReportTitleBase } from './reportUtils';
+import { saveFileWithPicker, type SaveOutcome } from './exportUtils';
+
+const PPTX_MIME = 'application/vnd.openxmlformats-officedocument.presentationml.presentation';
 
 const FONT = '맑은 고딕';
 const NAVY = '1F3864';
@@ -162,7 +165,7 @@ function fitFontSize(text: string, colWidth: number, rowHeight: number, start = 
   return min;
 }
 
-export async function downloadReportPptx(report: TrialReport) {
+export async function createReportPptx(report: TrialReport): Promise<File> {
   const pptx = new PptxGenJS();
   pptx.defineLayout({ name: 'WIDE', width: 13.33, height: 7.5 });
   pptx.layout = 'WIDE';
@@ -280,5 +283,14 @@ export async function downloadReportPptx(report: TrialReport) {
 
   // 메일 제목과 같은 헬퍼를 써서 첨부 파일명과 제목이 절대 어긋나지 않게 한다.
   const fileName = getReportFileName(report);
-  await pptx.writeFile({ fileName });
+  const blob = (await pptx.write({ outputType: 'blob' })) as Blob;
+  return new File([blob], fileName, { type: PPTX_MIME });
+}
+
+/**
+ * 보고서 PPTX를 기기에 저장한다. 저장과 공유가 같은 파일을 쓰도록 파일은 먼저 만들어 두고,
+ * 사출조건표의 엑셀 저장과 같이 저장 위치 창(지원하지 않으면 일반 다운로드)을 거친다.
+ */
+export async function downloadReportPptx(file: File): Promise<SaveOutcome> {
+  return saveFileWithPicker(file, 'PowerPoint 프레젠테이션', { [PPTX_MIME]: ['.pptx'] });
 }

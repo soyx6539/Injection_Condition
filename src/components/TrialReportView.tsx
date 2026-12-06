@@ -1,15 +1,21 @@
-import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import { useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { History, FileText, CalendarDays, Presentation } from 'lucide-react';
 import type { InjectionSheet, NamePlateInfo, ReportPhoto } from '../types';
 import { toTryStage } from '../types';
-import { buildReportText, copyReportText, openReportMail, printReport, shareReport, SEVERITY_ORDER } from '../reportUtils';
+import {
+  buildReportKey, copyReportText, getReportFileName, openReportGmail, openReportMail,
+  printReport, shareReportFile, SEVERITY_ORDER,
+  REPORT_MAIL_ATTACH_NOTICE_TITLE, REPORT_MAIL_ATTACH_TOAST, REPORT_FILE_SHARE_FALLBACK_NOTICE,
+} from '../reportUtils';
 import { DefectPhotoInput } from './DefectPhotoInput';
 import { NamePlateScanner } from './NamePlateScanner';
 import { TryStageSelector } from './TryStageSelector';
 import { ExportButtons } from './ExportButtons';
+import { MailChooserSheet } from './MailChooserSheet';
+import { ShareNoticeCard, type ShareNotice } from './ShareNoticeCard';
 import { ReportHistoryPanel } from './ReportHistoryPanel';
 import { deleteReportHistory, getAiKey, getAiProvider, loadReportHistory, parseStoredReport, saveReportHistory, type TrialHistoryEntry } from '../storage';
-import { downloadReportPptx } from '../pptxExport';
+import { createReportPptx, downloadReportPptx } from '../pptxExport';
 import { analyzeDefectPhoto } from '../services/defectVision';
 
 interface Props {
@@ -24,7 +30,7 @@ interface Props {
   onDateChange: (date: string) => void;
   photos: ReportPhoto[];
   onPhotosChange: Dispatch<SetStateAction<ReportPhoto[]>>;
-  showToast: (msg: string) => void;
+  showToast: (msg: string, duration?: number) => void;
   /** 설정 창에서 AI 키를 저장·삭제하면 App이 즉시 다시 내려 주는 값 */
   aiConnected: boolean;
   /** AI 키가 없을 때 설정 창을 바로 열기 위한 콜백 */
@@ -46,13 +52,30 @@ export function TrialReportView({
   const [history, setHistory] = useState<TrialHistoryEntry[]>(() => loadReportHistory());
   // AI가 분석 중인 사진 id — 그 사진의 버튼만 'AI 분석 중...'으로 바뀐다.
   const [draftingPhotoId, setDraftingPhotoId] = useState<string | null>(null);
+  // PPTX를 다운로드하기 전에는 메일·공유를 잠근다(사출조건표 탭의 엑셀 저장 잠금과 같은 방식).
+  const [pptxBusy, setPptxBusy] = useState(false);
+  const [savedPptxKey, setSavedPptxKey] = useState<string | null>(null);
+  // 저장한 시점의 .pptx 파일을 그대로 공유에 쓴다(공유 시 다시 만들지 않아 파일이 어긋나지 않음).
+  const savedPptxRef = useRef<{ key: string; file: File } | null>(null);
+  const [mailChooserOpen, setMailChooserOpen] = useState(false);
+  const [shareNotice, setShareNotice] = useState<ShareNotice | null>(null);
 
   const mold = sheet.basic.mold.v.trim() || '금형 미지정';
   const resin = sheet.basic.resin.v.trim();
   const modelName = namePlate.modelName;
   const partName = namePlate.partName;
   const codeNo = namePlate.codeNo || sheet.basic.mold.v.trim();
-  const report = { mold, resin, modelName, partName, codeNo, tryStage, date, photos };
+  const report = useMemo(
+    () => ({ mold, resin, modelName, partName, codeNo, tryStage, date, photos }),
+    [mold, resin, modelName, partName, codeNo, tryStage, date, photos],
+  );
+  // 지금 보고서 내용의 지문. PPTX를 저장한 시점과 같을 때만 메일·공유 버튼이 열린다.
+  const reportKey = useMemo(() => buildReportKey(report), [report]);
+  const canSendReport = !pptxBusy && savedPptxKey === reportKey;
+  // 보고서 내용이 바뀌면 열려 있던 메일 선택 시트·첨부 안내도 함께 닫는다.
+  useEffect(() => {
+    if (!canSendReport) setMailChooserOpen(false);
+  }, [canSendReport]);
 
   const addFiles = (files: FileList) => {
     Array.from(files).forEach((f) => {
@@ -136,13 +159,21 @@ export function TrialReportView({
     showToast(`[${mold}] ${tryStage} 보고서를 저장했습니다`);
   };
 
-  const [pptxBusy, setPptxBusy] = useState(false);
+  /** PPTX를 만들고 저장한다. 저장이 끝나야만 메일·공유 버튼이 열린다. */
   const handlePptx = async () => {
     if (pptxBusy) return;
+    const key = reportKey;
     setPptxBusy(true);
     try {
-      await downloadReportPptx(report);
-      showToast('PPTX 보고서를 다운로드했습니다');
+      const file = await createReportPptx(report);
+      const result = await downloadReportPptx(file);
+      if (result === 'cancelled') return;
+      savedPptxRef.current = { key, file };
+      setSavedPptxKey(key);
+      setMailChooserOpen(false);
+      // 어떤 파일을 직접 첨부해야 하는지 바로 보이도록 첨부 안내를 함께 띄운다.
+      setShareNotice({ kind: 'mail', fileName: file.name, title: REPORT_MAIL_ATTACH_NOTICE_TITLE });
+      showToast(result === 'saved' ? `[${file.name}] 파일을 저장했습니다` : 'PPTX 다운로드를 시작했습니다', 3200);
     } catch (err) {
       console.error(err);
       showToast('PPTX 생성에 실패했습니다. 다시 시도해 주세요');
@@ -151,9 +182,40 @@ export function TrialReportView({
     }
   };
 
+  const handleMailChooserOpen = () => {
+    if (!canSendReport) return;
+    setMailChooserOpen((open) => !open);
+  };
+
+  /** 기본 메일 앱(mailto) — 제목·본문은 PPTX 파일명 규칙을 그대로 쓴다. */
+  const handleMail = () => {
+    if (!canSendReport) return;
+    openReportMail(report, sheet);
+    setShareNotice({ kind: 'mail', fileName: getReportFileName(report), title: REPORT_MAIL_ATTACH_NOTICE_TITLE });
+    showToast(REPORT_MAIL_ATTACH_TOAST, 4500);
+  };
+
+  /** Gmail 작성 화면 — 제목은 PPTX 파일명과 같게, 본문은 보고서 요약을 채워 연다. */
+  const handleGmail = () => {
+    if (!canSendReport) return;
+    openReportGmail(report);
+    setShareNotice({ kind: 'mail', fileName: getReportFileName(report), title: REPORT_MAIL_ATTACH_NOTICE_TITLE });
+    showToast(REPORT_MAIL_ATTACH_TOAST, 4500);
+  };
+
+  /** 폰 공유하기 — 저장해 둔 PPTX 파일을 첨부해 공유 창을 열고, 안 되면 텍스트로 내려간다. */
   const handleShare = async () => {
-    const result = await shareReport(report, sheet);
-    if (result === 'copied') showToast('공유를 지원하지 않아 요약을 클립보드에 복사했습니다');
+    const cached = savedPptxRef.current;
+    if (!canSendReport || !cached || cached.key !== reportKey) return;
+    const result = await shareReportFile(report, cached.file);
+    if (result === 'shared') {
+      setShareNotice(null);
+      showToast(`${cached.file.name} 파일을 첨부해 공유 창을 열었습니다`);
+    } else if (result === 'text') {
+      setShareNotice({ kind: 'share', message: REPORT_FILE_SHARE_FALLBACK_NOTICE });
+    } else if (result === 'copied') {
+      showToast('공유를 지원하지 않아 요약을 클립보드에 복사했습니다');
+    }
   };
 
   const sortedPhotos = useMemo(
@@ -281,17 +343,38 @@ export function TrialReportView({
         {pptxBusy ? 'PPTX 생성 중...' : 'PPTX 보고서 다운로드'}
       </button>
 
+      {canSendReport && shareNotice && (
+        <div className="print:hidden">
+          <ShareNoticeCard notice={shareNotice} onClose={() => setShareNotice(null)} />
+        </div>
+      )}
+
       <ExportButtons
         title="보고서 이력에 저장 (금형·차수별)"
         text="보고서 이력 저장"
         onDownload={handleSave}
-        onMail={() => openReportMail(report, sheet)}
-        onShare={handleShare}
+        onMail={handleMailChooserOpen}
+        onShare={() => { void handleShare(); }}
+        mailDisabled={!canSendReport}
+        shareDisabled={!canSendReport}
+        disabledHint={
+          savedPptxKey && savedPptxKey !== reportKey
+            ? '보고서 내용이 변경되었습니다. 메일·공유하려면 PPTX를 다시 다운로드하세요.'
+            : 'PPTX 다운로드 후 메일로 보내거나 폰으로 공유할 수 있습니다.'
+        }
         onCopy={async () => {
           await copyReportText(report, sheet);
           showToast('보고서 요약을 클립보드에 복사했습니다');
         }}
         onPrint={printReport}
+      />
+
+      <MailChooserSheet
+        open={mailChooserOpen && canSendReport}
+        onClose={() => setMailChooserOpen(false)}
+        onMail={() => { setMailChooserOpen(false); handleMail(); }}
+        onGmail={() => { setMailChooserOpen(false); handleGmail(); }}
+        hint="Gmail은 작성 화면만 열립니다. PPTX 파일은 다운로드 폴더에서 직접 첨부해 주세요."
       />
 
       <ReportHistoryPanel

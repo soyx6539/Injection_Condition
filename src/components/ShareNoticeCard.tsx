@@ -4,7 +4,7 @@ import { MAIL_ATTACH_NOTICE_TITLE } from '../exportUtils';
 
 /** 메일·공유 버튼 아래에 띄우는 안내. 메일은 첨부할 파일명까지 크게 보여 준다. */
 export type ShareNotice =
-  | { kind: 'mail'; fileName: string }
+  | { kind: 'mail'; fileName: string; /** 안내 첫 줄(기본은 엑셀) */ title?: string }
   | { kind: 'share'; message: string };
 
 type Props = {
@@ -41,7 +41,7 @@ export function ShareNoticeCard({ notice, onClose }: Props) {
       </button>
       {notice.kind === 'mail' ? (
         <>
-          <p className="text-[13px] font-bold leading-snug text-amber-900">{MAIL_ATTACH_NOTICE_TITLE}</p>
+          <p className="text-[13px] font-bold leading-snug text-amber-900">{notice.title ?? MAIL_ATTACH_NOTICE_TITLE}</p>
           <p className="mt-1.5 text-[12px] leading-relaxed text-amber-900">
             메일 작성 화면에서 '다운로드' 폴더의{' '}
             <span className="break-all rounded bg-amber-100 px-1.5 py-0.5 font-bold ring-1 ring-amber-300">

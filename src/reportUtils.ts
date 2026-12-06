@@ -1,4 +1,5 @@
 import type { InjectionSheet, TrialReport, ReportPhoto } from './types';
+import { canShareFile, isAbortError, shareWithFiles } from './exportUtils';
 
 export const SEVERITY_ORDER = { '긴급(수정필수)': 0, '보통': 1, '경미(참고)': 2 } as const;
 
@@ -64,6 +65,27 @@ export function getReportFileName(report: TrialReport): string {
   return `${getReportTitleBase(report)}.pptx`;
 }
 
+/**
+ * 보고서 내용이 바뀌었는지 판단하는 키. 사출조건표 탭의 `savedExcelKey`와 같은 방식으로,
+ * PPTX를 저장한 시점의 내용과 지금 내용이 같은 때만 메일·공유 버튼을 연다.
+ * 사진 원본(dataUrl)은 사진 하나(id)에 고정이라 키에 넣지 않는다(용량 큰 문자열 반복 방지).
+ */
+export function buildReportKey(report: TrialReport): string {
+  return JSON.stringify([
+    report.mold,
+    report.resin,
+    report.modelName,
+    report.partName,
+    report.codeNo,
+    report.tryStage,
+    report.date,
+    report.photos.map((p) => [
+      p.id, p.severity, p.defects, p.customDefect,
+      p.location, p.comment, p.request, p.cause, p.action,
+    ]),
+  ]);
+}
+
 function defectLabel(p: ReportPhoto): string {
   const list: string[] = [...p.defects];
   if (p.defects.includes('기타') && p.customDefect.trim()) {
@@ -107,6 +129,58 @@ export function openReportMail(report: TrialReport, sheet: InjectionSheet) {
   window.location.href = `mailto:?subject=${subject}&body=${body}`;
 }
 
+/**
+ * Gmail 작성 화면 주소. 사출조건표 탭과 같은 형태에, 보고서는 본문까지 미리 채운다.
+ * (제목은 PPTX 첨부 파일명과 같고, 본문은 buildReportText 하나만 쓴다 — 사출조건 요약 없음)
+ */
+export function buildReportGmailUrl(report: TrialReport): string {
+  const subject = encodeURIComponent(getReportTitleBase(report));
+  const body = encodeURIComponent(buildReportText(report));
+  return `https://mail.google.com/mail/?view=cm&fs=1&su=${subject}&body=${body}`;
+}
+
+/** Gmail 작성 화면을 새 탭으로 연다. 웹은 주소로 파일을 넘길 수 없어 PPTX는 직접 첨부한다. */
+export function openReportGmail(report: TrialReport): void {
+  window.open(buildReportGmailUrl(report), '_blank', 'noopener,noreferrer');
+}
+
+/**
+ * 폰 공유하기. 지금 보고서로 만든 PPTX 파일을 첨부해 공유 창을 열고,
+ * 파일 공유를 못 하는 환경에서는 텍스트 공유 → 클립보드 복사 순서로 내려간다(사출조건표 탭과 같은 방식).
+ */
+export async function shareReportFile(
+  report: TrialReport,
+  file: File,
+): Promise<'shared' | 'text' | 'copied' | 'cancelled'> {
+  const title = getReportTitleBase(report);
+  const text = buildReportText(report);
+
+  if (canShareFile(file)) {
+    try {
+      if (await shareWithFiles(file, title, text)) return 'shared';
+    } catch (error) {
+      if (isAbortError(error)) return 'cancelled';
+    }
+  }
+
+  if (typeof navigator.share === 'function') {
+    try {
+      await navigator.share({ title, text });
+      return 'text';
+    } catch (error) {
+      if (isAbortError(error)) return 'cancelled';
+    }
+  }
+
+  try {
+    await navigator.clipboard.writeText(text);
+    return 'copied';
+  } catch {
+    window.location.href = `mailto:?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(text)}`;
+    return 'text';
+  }
+}
+
 export async function shareReport(report: TrialReport, sheet: InjectionSheet): Promise<'shared' | 'copied'> {
   const text = buildReportText(report, sheet);
   const title = getReportTitleBase(report);
@@ -130,6 +204,15 @@ export async function copyReportText(report: TrialReport, sheet: InjectionSheet)
 export function printReport() {
   window.print();
 }
+
+/**
+ * PPTX 자동 첨부가 안 되는 환경(mailto·Gmail 웹)에서
+ * 어떤 파일을 직접 첨부해야 하는지 화면에 띄우는 안내 — 사출조건표의 엑셀 안내와 같은 자리·같은 문구 틀.
+ */
+export const REPORT_MAIL_ATTACH_NOTICE_TITLE = '📎 PPTX 파일은 자동 첨부되지 않습니다';
+export const REPORT_MAIL_ATTACH_TOAST = '메일로 넘겼습니다. 다운로드 폴더의 PPTX 파일을 직접 첨부해 주세요';
+export const REPORT_FILE_SHARE_FALLBACK_NOTICE =
+  "브라우저가 파일 직접 첨부를 지원하지 않아 텍스트로만 공유했습니다. 'PPTX 보고서 다운로드'로 받은 파일을 직접 첨부해 주세요.";
 
 export function buildAiPrompt(report: TrialReport): string {
   return [

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Settings, History, Download, Mail, Share2, Camera, ImageDown, ExternalLink, RotateCcw, X,
+  Settings, History, Download, Mail, Share2, Camera, ImageDown, RotateCcw,
 } from 'lucide-react';
 import type { HistoryEntry, InjectionSheet, NamePlateInfo, ReportPhoto, SheetPhoto, SheetPhotoTag } from './types';
 import { createSampleSheet, emptySheet } from './sampleData';
@@ -23,6 +23,7 @@ import { SettingsModal } from './components/SettingsModal';
 import { HistoryPanel } from './components/HistoryPanel';
 import { TrialReportView } from './components/TrialReportView';
 import { ShareNoticeCard, type ShareNotice } from './components/ShareNoticeCard';
+import { MailChooserSheet } from './components/MailChooserSheet';
 import { clearDraft, loadDraft, saveDraftPhotos, saveDraftText, todayStamp, type Draft } from './draft';
 
 export type Tab = 'sheet' | 'report';
@@ -377,54 +378,13 @@ export default function App() {
           <Mail size={17} />
           메일로 보내기
         </button>
-        {mailChooserOpen && canSendSheet && (
-          <div
-            className="fixed inset-0 z-50 flex items-end justify-center bg-[#0f172a]/25 px-3 pb-3"
-            role="presentation"
-            onClick={() => setMailChooserOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-label="메일 보내기 방법 선택"
-              className="cad-card w-full max-w-lg p-3"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="flex items-center justify-between">
-                <span className="text-[13px] font-extrabold text-[#1E293B]">메일 앱을 골라 주세요</span>
-                <button
-                  type="button"
-                  onClick={() => setMailChooserOpen(false)}
-                  aria-label="메일 선택 닫기"
-                  className="rounded p-1 text-slate-400 hover:bg-[#f2f6fc]"
-                >
-                  <X size={16} />
-                </button>
-              </div>
-              <div className="mt-2 grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => { setMailChooserOpen(false); void handleMail(); }}
-                  className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg py-3 text-[13px] font-bold transition-transform active:scale-[0.97]"
-                >
-                  <Mail size={16} />
-                  기본 메일 앱
-                </button>
-                <button
-                  type="button"
-                  onClick={() => { setMailChooserOpen(false); handleGmail(); }}
-                  className="cad-btn-secondary flex items-center justify-center gap-1.5 rounded-lg py-3 text-[13px] font-bold transition-transform active:scale-[0.97]"
-                >
-                  <ExternalLink size={16} />
-                  Gmail로 열기
-                </button>
-              </div>
-              <p className="mt-2 text-[11px] leading-snug text-slate-500">
-                Gmail은 작성 화면만 열립니다. 엑셀 파일은 다운로드 폴더에서 직접 첨부해 주세요.
-              </p>
-            </div>
-          </div>
-        )}
+        <MailChooserSheet
+          open={mailChooserOpen && canSendSheet}
+          onClose={() => setMailChooserOpen(false)}
+          onMail={() => { setMailChooserOpen(false); void handleMail(); }}
+          onGmail={() => { setMailChooserOpen(false); handleGmail(); }}
+          hint="Gmail은 작성 화면만 열립니다. 엑셀 파일은 다운로드 폴더에서 직접 첨부해 주세요."
+        />
         <button
           type="button"
           onClick={() => { void handleShare(); }}

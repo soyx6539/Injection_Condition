@@ -135,7 +135,7 @@ export async function createExcelFile(
 }
 
 /** DOMException이 아닌 곳(웹뷰·프로미스 래퍼 등)에서 던져도 취소인지 이름으로 판별한다. */
-function isAbortError(error: unknown): boolean {
+export function isAbortError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && (error as { name?: unknown }).name === 'AbortError';
 }
 
@@ -259,7 +259,7 @@ type ShareNavigator = Navigator & {
 };
 
 /** 파일 첨부 공유를 쓸 수 있는 환경인지(안드로이드 크롬·삼성 인터넷 등) 확인한다. */
-export function canShareExcelFile(file: File): boolean {
+export function canShareFile(file: File): boolean {
   const nav = navigator as ShareNavigator;
   if (typeof nav.share !== 'function' || typeof nav.canShare !== 'function') return false;
   try {
@@ -269,7 +269,12 @@ export function canShareExcelFile(file: File): boolean {
   }
 }
 
-async function shareWithFiles(file: File, title: string, text?: string): Promise<boolean> {
+/** 사출조건표(.xlsx) 공유 가능 여부 — canShareFile과 같은 판정을 쓴다. */
+export function canShareExcelFile(file: File): boolean {
+  return canShareFile(file);
+}
+
+export async function shareWithFiles(file: File, title: string, text?: string): Promise<boolean> {
   const nav = navigator as ShareNavigator;
   try {
     // text 가 없으면 넘기지 않는다. (메일 앱 본문을 빈 칸으로 열기 위함)
