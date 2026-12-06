@@ -136,10 +136,11 @@ export function mobileLayoutSheet(sheet: InjectionSheet, namePlate: NamePlateInf
   space();
   band('사출게이트 (1~16번)');
   const gateTable = tableRows(['번호', '사용 여부', 'Mode', '지연시간(sec)', '동작시간(sec)'], [3, 5, 4, 6, 6],
-    gates.map((row) => [
-      row.no, getGateStatus(row.select.v, row.delayTime.v, row.actionTime.v),
-      getGateMode(row.select.v), ...measurements(row.delayTime, row.actionTime),
-    ]));
+    gates.map((row) => {
+      const status = getGateStatus(row.select.v, row.delayTime.v, row.actionTime.v);
+      const times = status === '미사용' ? ['-', '-'] : measurements(row.delayTime, row.actionTime);
+      return [row.no, status, getGateMode(row.select.v), ...times];
+    }));
   gateTable.slice(1).forEach(({ cells: row }) => { row[2].options = GATE_MODES; });
   rows.push(...gateTable);
 

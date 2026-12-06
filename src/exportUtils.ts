@@ -124,7 +124,6 @@ export async function createExcelFile(
   date = new Date(),
 ): Promise<ExcelFile> {
   const fileName = getExcelFileName(sheet, namePlate, tryStage, date);
-<<<<<<< HEAD
   const detailRows = sheetRows(sheet, excelMeasurement);
   const columnCount = Math.max(...detailRows.map((row) => row.length), 1);
   const blob = await createSheetWorkbook([
@@ -135,9 +134,6 @@ export async function createExcelFile(
       columnWidths: Array.from({ length: columnCount }, (_, index) => index === 0 ? 26 : 17),
     },
   ]);
-=======
-  const blob = await createSheetWorkbook(sheet, namePlate, tryStage, date);
->>>>>>> d791911325aee079e4e4fdc10a5204de420032fb
   const file = new File([blob], fileName, { type: XLSX_MIME });
   return { file, fileName, blob };
 }

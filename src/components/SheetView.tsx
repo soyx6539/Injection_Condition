@@ -281,34 +281,40 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
               <Th>번호</Th><Th>사용 여부</Th><Th>Mode</Th><Th>지연시간(sec)</Th><Th>동작시간(sec)</Th>
             </TableHead>
             <tbody>
-              {sheet.gates.map((g, i) => (
-                <tr key={g.no} className="odd:bg-[#f4f7fb]">
-                  <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-slate-700">{g.no}</td>
-                  <td className="whitespace-nowrap border-b border-[#e6ecf3] px-1.5 py-1 text-center text-[12px] text-slate-800">
-                    {getGateStatus(g.select.v, g.delayTime.v, g.actionTime.v)}
-                  </td>
-                  <td className="border-b border-[#e6ecf3] p-0">
-                    {captureMode ? (
-                      <div className={TABLE_SELECT_CAPTURE_CLASS}>{getGateMode(g.select.v) || '—'}</div>
-                    ) : (
-                      <select
-                        aria-label={`${g.no} Mode`}
-                        value={getGateMode(g.select.v)}
-                        onChange={(event) => {
-                          const v = event.currentTarget.value;
-                          update((d) => { d.gates[i].select = { v }; });
-                        }}
-                        className={TABLE_SELECT_CLASS}
-                      >
-                        <option value="" aria-label="선택 해제">—</option>
-                        {GATE_MODES.map((mode) => <option key={mode} value={mode}>{mode}</option>)}
-                      </select>
-                    )}
-                  </td>
-                  <RowCell value={g.delayTime.v} onChange={(v) => update((d) => { d.gates[i].delayTime = { v }; })} />
-                  <RowCell value={g.actionTime.v} onChange={(v) => update((d) => { d.gates[i].actionTime = { v }; })} />
-                </tr>
-              ))}
+              {sheet.gates.map((g, i) => {
+                const status = getGateStatus(g.select.v, g.delayTime.v, g.actionTime.v);
+                const mode = getGateMode(g.select.v);
+                const formatTime = status === '미사용' ? () => '-' : undefined;
+
+                return (
+                  <tr key={g.no} className="odd:bg-[#f4f7fb]">
+                    <td className="border-b border-[#e6ecf3] px-1.5 py-1 text-[12px] font-bold text-slate-700">{g.no}</td>
+                    <td className="whitespace-nowrap border-b border-[#e6ecf3] px-1.5 py-1 text-center text-[12px] text-slate-800">
+                      {status}
+                    </td>
+                    <td className="border-b border-[#e6ecf3] p-0">
+                      {captureMode ? (
+                        <div className={TABLE_SELECT_CAPTURE_CLASS}>{mode || '—'}</div>
+                      ) : (
+                        <select
+                          aria-label={`${g.no} Mode`}
+                          value={mode}
+                          onChange={(event) => {
+                            const v = event.currentTarget.value;
+                            update((d) => { d.gates[i].select = { v }; });
+                          }}
+                          className={TABLE_SELECT_CLASS}
+                        >
+                          <option value="" aria-label="선택 해제">—</option>
+                          {GATE_MODES.map((option) => <option key={option} value={option}>{option}</option>)}
+                        </select>
+                      )}
+                    </td>
+                    <RowCell value={g.delayTime.v} formatDisplay={formatTime} onChange={(v) => update((d) => { d.gates[i].delayTime = { v }; })} />
+                    <RowCell value={g.actionTime.v} formatDisplay={formatTime} onChange={(v) => update((d) => { d.gates[i].actionTime = { v }; })} />
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>

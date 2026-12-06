@@ -71,12 +71,12 @@ export function EditableCellText({
   );
 }
 
-type RowCellProps = Pick<EditableCellProps, 'value' | 'onChange'>;
+type RowCellProps = Pick<EditableCellProps, 'value' | 'onChange' | 'formatDisplay'>;
 
-export function RowCell({ value, onChange }: RowCellProps) {
+export function RowCell({ value, onChange, formatDisplay }: RowCellProps) {
   return (
     <td className="border-b border-[#e6ecf3] p-0">
-      <EditableCellText value={value} onChange={onChange} />
+      <EditableCellText value={value} onChange={onChange} formatDisplay={formatDisplay} />
     </td>
   );
 }
