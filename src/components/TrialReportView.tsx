@@ -95,7 +95,7 @@ export function TrialReportView({
         provider: getAiProvider(),
         key: getAiKey(),
         context: {
-          mold,
+          mold: sheet.basic.mold.v.trim(),
           resin,
           modelName,
           partName,
