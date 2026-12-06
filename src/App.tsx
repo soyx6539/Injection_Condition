@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Settings, History, Download, Mail, Share2, Camera, ImageDown, ExternalLink, X,
+  Settings, History, Download, Mail, Share2, Camera, ImageDown, ExternalLink, RotateCcw, X,
 } from 'lucide-react';
-import type { HistoryEntry, InjectionSheet, NamePlateInfo, SheetPhoto, SheetPhotoTag } from './types';
+import type { HistoryEntry, InjectionSheet, NamePlateInfo, ReportPhoto, SheetPhoto, SheetPhotoTag } from './types';
 import { createSampleSheet, emptySheet } from './sampleData';
 import { syncTotalCT } from './cycleTime';
 import {
@@ -23,20 +23,26 @@ import { SettingsModal } from './components/SettingsModal';
 import { HistoryPanel } from './components/HistoryPanel';
 import { TrialReportView } from './components/TrialReportView';
 import { ShareNoticeCard, type ShareNotice } from './components/ShareNoticeCard';
+import { clearDraft, loadDraft, saveDraftPhotos, saveDraftText, todayStamp, type Draft } from './draft';
 
 export type Tab = 'sheet' | 'report';
 
 export default function App() {
+  // 앱을 다시 열거나 새로고침해도 작성 중이던 내용이 이어지도록 마지막 초안을 먼저 읽는다.
+  const [initialDraft] = useState<Draft | null>(loadDraft);
   const [tab, setTab] = useState<Tab>('sheet');
-  const [sheet, setSheet] = useState<InjectionSheet>(() => emptySheet());
-  const [sheetPhotos, setSheetPhotos] = useState<SheetPhoto[]>([]);
-  const [namePlate, setNamePlate] = useState<NamePlateInfo>(() => ({
+  const [sheet, setSheet] = useState<InjectionSheet>(() => initialDraft?.sheet ?? emptySheet());
+  const [sheetPhotos, setSheetPhotos] = useState<SheetPhoto[]>(() => initialDraft?.sheetPhotos ?? []);
+  const [namePlate, setNamePlate] = useState<NamePlateInfo>(() => initialDraft?.namePlate ?? {
     modelName: '',
     partName: '',
     codeNo: '',
-  }));
+  });
   // 트라이 차수는 앱 공통 상태 — 사출조건표 탭·시사출 보고서 탭·파일명이 모두 이 값을 쓴다.
-  const [tryStage, setTryStage] = useState('T1');
+  const [tryStage, setTryStage] = useState(() => initialDraft?.tryStage ?? 'T1');
+  // 시사출 보고서의 작성일·불량 사진도 탭을 옮겨도 사라지지 않게 앱이 들고 있다(임시 저장 대상).
+  const [reportDate, setReportDate] = useState(() => initialDraft?.date ?? todayStamp());
+  const [reportPhotos, setReportPhotos] = useState<ReportPhoto[]>(() => initialDraft?.reportPhotos ?? []);
   const [aiConnected, setAiConnected] = useState(() => Boolean(getAiKey()));
   const [history, setHistory] = useState<HistoryEntry[]>(() => loadHistory());
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -78,6 +84,77 @@ export default function App() {
     document.documentElement.classList.add('app-bg');
     document.body.classList.add('app-bg');
   }, []);
+
+  // ── 작성 중인 내용 자동 임시 저장 ────────────────────────────────────
+  // 글자·수치는 0.4초, 사진은 1.2초 쉬었다 저장한다(타이핑 중 매번 저장하지 않도록).
+  const draftText = useMemo(
+    () => ({ namePlate, tryStage, date: reportDate, sheet }),
+    [namePlate, tryStage, reportDate, sheet],
+  );
+  const draftTextRef = useRef(draftText);
+  const draftPhotosRef = useRef({ sheetPhotos, reportPhotos });
+  const photoDraftWarnedRef = useRef(false);
+
+  useEffect(() => {
+    draftTextRef.current = draftText;
+    const timer = window.setTimeout(() => { saveDraftText(draftTextRef.current); }, 400);
+    return () => window.clearTimeout(timer);
+  }, [draftText]);
+
+  useEffect(() => {
+    draftPhotosRef.current = { sheetPhotos, reportPhotos };
+    if (sheetPhotos.length === 0 && reportPhotos.length === 0) {
+      saveDraftPhotos([], []);
+      return;
+    }
+    const timer = window.setTimeout(() => {
+      const status = saveDraftPhotos(sheetPhotos, reportPhotos);
+      if (status === 'saved') {
+        photoDraftWarnedRef.current = false;
+      } else if (!photoDraftWarnedRef.current) {
+        photoDraftWarnedRef.current = true;
+        showToast('사진은 저장 공간이 부족해 일부만 임시 저장했습니다. 조건표·보고서 글자는 저장했습니다.', 3600);
+      }
+    }, 1200);
+    return () => window.clearTimeout(timer);
+  }, [sheetPhotos, reportPhotos, showToast]);
+
+  // 앱을 닫거나 다른 화면으로 넘어가는 순간에도 마지막 입력을 남긴다.
+  useEffect(() => {
+    const saveNow = () => {
+      saveDraftText(draftTextRef.current);
+      saveDraftPhotos(draftPhotosRef.current.sheetPhotos, draftPhotosRef.current.reportPhotos);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') saveNow();
+    };
+    window.addEventListener('pagehide', saveNow);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', saveNow);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, []);
+
+  /** 새 금형·새 작업을 시작할 때: 작성 중인 내용만 비우고 저장 이력은 그대로 둔다. */
+  const handleReset = useCallback(() => {
+    const ok = window.confirm('작성 중인 조건표·명판·보고서 내용을 모두 지우고 새로 시작할까요?\n저장 이력은 그대로 남습니다.');
+    if (!ok) return;
+    clearDraft();
+    setSheet(emptySheet());
+    setSheetPhotos([]);
+    setNamePlate({ modelName: '', partName: '', codeNo: '' });
+    setTryStage('T1');
+    setReportDate(todayStamp());
+    setReportPhotos([]);
+    setSavedExcelKey(null);
+    savedExcelRef.current = null;
+    setShareNotice(null);
+    setMailChooserOpen(false);
+    photoDraftWarnedRef.current = false;
+    setTab('sheet');
+    showToast('새로 작성합니다');
+  }, [showToast]);
 
   const updateSheet = useCallback((fn: (draft: InjectionSheet) => void) => {
     setSheet((prev) => {
@@ -387,6 +464,15 @@ export default function App() {
           <div className="flex gap-1">
             <button
               type="button"
+              onClick={handleReset}
+              className="cad-btn-secondary rounded-md p-2 transition-transform active:scale-[0.96]"
+              aria-label="새로 작성"
+              title="새로 작성 (작성 중인 내용 지우기)"
+            >
+              <RotateCcw size={19} />
+            </button>
+            <button
+              type="button"
               onClick={() => setHistoryOpen(true)}
               className="cad-btn-secondary rounded-md p-2 transition-transform active:scale-[0.96]"
               aria-label="저장 이력"
@@ -476,6 +562,10 @@ export default function App() {
             onNamePlateChange={setNamePlate}
             tryStage={tryStage}
             onTryStageChange={setTryStage}
+            date={reportDate}
+            onDateChange={setReportDate}
+            photos={reportPhotos}
+            onPhotosChange={setReportPhotos}
             showToast={showToast}
             aiConnected={aiConnected}
             onOpenSettings={() => setSettingsOpen(true)}

@@ -17,6 +17,17 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 
+/*
+ * 안드로이드 크롬에서 조건표를 보려고 화면을 아래로 쓸어내리면 페이지가 통째로
+ * 새로고침되던 문제를 막는다. 쓸어내림이 브라우저 새로고침으로 넘어가지 않게
+ * 두 축 모두 페이지 안에서만 오버스크롤되도록 둔다.
+ */
+html,
+body {
+  overscroll-behavior-y: contain;
+  overscroll-behavior-x: none;
+}
+
 body {
   @apply text-slate-900 antialiased;
   background-color: #eef2f7;

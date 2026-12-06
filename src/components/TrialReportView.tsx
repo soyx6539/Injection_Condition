@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type Dispatch, type SetStateAction } from 'react';
 import { History, FileText, CalendarDays, Presentation } from 'lucide-react';
 import type { InjectionSheet, NamePlateInfo, ReportPhoto } from '../types';
 import { toTryStage } from '../types';
@@ -19,6 +19,11 @@ interface Props {
   /** 사출조건표 탭과 같은 트라이 차수(양방향 동기화) */
   tryStage: string;
   onTryStageChange: (t: string) => void;
+  /** 작성일·불량 사진은 앱이 들고 있다(탭을 옮기거나 새로고침해도 남도록 임시 저장 대상). */
+  date: string;
+  onDateChange: (date: string) => void;
+  photos: ReportPhoto[];
+  onPhotosChange: Dispatch<SetStateAction<ReportPhoto[]>>;
   showToast: (msg: string) => void;
   /** 설정 창에서 AI 키를 저장·삭제하면 App이 즉시 다시 내려 주는 값 */
   aiConnected: boolean;
@@ -33,11 +38,10 @@ function severityBadgeClass(s: ReportPhoto['severity']): string {
 }
 
 export function TrialReportView({
-  sheet, namePlate, onNamePlateChange, tryStage, onTryStageChange, showToast,
-  aiConnected, onOpenSettings,
+  sheet, namePlate, onNamePlateChange, tryStage, onTryStageChange,
+  date, onDateChange, photos, onPhotosChange,
+  showToast, aiConnected, onOpenSettings,
 }: Props) {
-  const [date, setDate] = useState(() => new Date().toISOString().slice(0, 10));
-  const [photos, setPhotos] = useState<ReportPhoto[]>([]);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [history, setHistory] = useState<TrialHistoryEntry[]>(() => loadReportHistory());
   // AI가 분석 중인 사진 id — 그 사진의 버튼만 'AI 분석 중...'으로 바뀐다.
@@ -55,7 +59,7 @@ export function TrialReportView({
       if (!f.type.startsWith('image/')) return;
       const reader = new FileReader();
       reader.onload = () => {
-        setPhotos((prev) => [
+        onPhotosChange((prev) => [
           ...prev,
           {
             id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
@@ -77,7 +81,7 @@ export function TrialReportView({
   };
 
   const updatePhoto = (id: string, patch: Partial<ReportPhoto>) => {
-    setPhotos((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
+    onPhotosChange((prev) => prev.map((p) => (p.id === id ? { ...p, ...patch } : p)));
   };
 
   /** 불량 사진 한 장을 Vision AI로 분석해 문제점 상세 칸의 초안을 채운다. */
@@ -193,7 +197,7 @@ export function TrialReportView({
           <input
             type="date"
             value={date}
-            onChange={(e) => setDate(e.target.value)}
+            onChange={(e) => onDateChange(e.target.value)}
             aria-label="보고서 작성일"
             className="cad-field rounded-md px-2.5 py-1.5 text-[13px] font-bold text-slate-700 outline-none"
           />
@@ -226,7 +230,7 @@ export function TrialReportView({
           draftingPhotoId={draftingPhotoId}
           onAdd={addFiles}
           onUpdate={updatePhoto}
-          onRemove={(id) => setPhotos((prev) => prev.filter((p) => p.id !== id))}
+          onRemove={(id) => onPhotosChange((prev) => prev.filter((p) => p.id !== id))}
           onAiDraft={handleAiDraft}
           onOpenSettings={onOpenSettings}
         />
@@ -298,13 +302,13 @@ export function TrialReportView({
           const stored = parseStoredReport(e);
           if (stored) {
             onTryStageChange(toTryStage(stored.tryStage));
-            setDate(stored.date || new Date().toISOString().slice(0, 10));
+            onDateChange(stored.date || new Date().toISOString().slice(0, 10));
             onNamePlateChange({
               modelName: stored.modelName || '',
               partName: stored.partName || '',
               codeNo: stored.codeNo || '',
             });
-            setPhotos(stored.photos || []);
+            onPhotosChange(stored.photos || []);
             showToast(`${e.mold} (${e.tryStage}) 보고서를 불러왔습니다`);
           } else {
             showToast('이 항목은 요약본이라 불러올 수 없습니다');
