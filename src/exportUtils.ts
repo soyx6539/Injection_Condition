@@ -1,4 +1,5 @@
 import type { InjectionSheet, NamePlateInfo } from './types';
+import { excelMeasurement, mobileLayoutSheet } from './sheetWorkbookLayout';
 import { createSheetWorkbook, XLSX_MIME } from './xlsx';
 
 function csvEscape(v: string): string {
@@ -66,12 +67,6 @@ export function sheetToCsv(sheet: InjectionSheet): string {
   return sheetRows(sheet).map((row) => row.map((cell) => csvEscape(String(cell))).join(',')).join('\r\n');
 }
 
-function excelMeasurement(value: string): string | number {
-  const text = value.trim();
-  if (!/^[+-]?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(text) || text.replace(/\D/g, '').length > 15) return value;
-  return Number(text);
-}
-
 function fileNamePart(value: string): string {
   return value.trim().replace(/[\p{Cc}<>:"/\\|?*]/gu, '-').replace(/[. ]+$/, '');
 }
@@ -129,7 +124,16 @@ export async function createExcelFile(
   date = new Date(),
 ): Promise<ExcelFile> {
   const fileName = getExcelFileName(sheet, namePlate, tryStage, date);
-  const blob = await createSheetWorkbook(sheetRows(sheet, excelMeasurement));
+  const detailRows = sheetRows(sheet, excelMeasurement);
+  const columnCount = Math.max(...detailRows.map((row) => row.length), 1);
+  const blob = await createSheetWorkbook([
+    mobileLayoutSheet(sheet, namePlate, tryStage),
+    {
+      name: '상세 데이터',
+      rows: detailRows.map((row) => ({ cells: row.map((value) => ({ value })) })),
+      columnWidths: Array.from({ length: columnCount }, (_, index) => index === 0 ? 26 : 17),
+    },
+  ]);
   const file = new File([blob], fileName, { type: XLSX_MIME });
   return { file, fileName, blob };
 }

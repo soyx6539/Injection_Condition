@@ -1,22 +1,15 @@
 import type { InjectionSheet } from '../types';
 import { calculateCycleTime, parseCycleSeconds } from '../cycleTime';
+import {
+  CYCLE_TIME_FIELDS, GATE_MODES, HOT_RUNNER_USED_OPTIONS, HOT_RUNNER_ZONES_PER_COLUMN,
+  RESIN_OPTIONS, getGateMode, getGateStatus, isVisibleHeater,
+} from '../sheetLayout';
 import { EditableCellText, RowCell } from './EditableCell';
 import { CollapsibleSection } from './CollapsibleSection';
 import { Info, Syringe, Scale, Thermometer, DoorOpen, Flame, Timer } from 'lucide-react';
 
-const RESIN_OPTIONS = ['ABS', 'PP', 'PC', 'PMMA', 'POM', 'PA'];
-const GATE_MODES = ['A', 'B', 'C'];
-const HOT_RUNNER_USED_OPTIONS = ['사용', '미사용'];
 const TABLE_SELECT_CLASS = 'w-full min-w-0 cursor-pointer appearance-none rounded bg-transparent px-1 py-1 text-center text-[12px] text-slate-800 hover:bg-blue-50 focus-visible:ring-2 focus-visible:ring-[#dbe6ff]';
 const TABLE_SELECT_CAPTURE_CLASS = 'px-1 py-1 text-center text-[12px] text-slate-800';
-const CYCLE_TIME_FIELDS = [
-  ['형폐', 'closeTime'],
-  ['사출', 'injectTime'],
-  ['보압', 'hold'],
-  ['냉각', 'coolingTime'],
-  ['형개', 'openTime'],
-  ['취출', 'ejectTime'],
-] as const;
 const FIELD_LAYOUT_CLASS = 'cad-field min-w-0 rounded-md px-2 py-2';
 const FIELD_CLASS = FIELD_LAYOUT_CLASS;
 const MISSING_TIME_FIELD_CLASS = `${FIELD_LAYOUT_CLASS} bg-pink-100 ring-1 ring-inset ring-pink-300`;
@@ -31,18 +24,6 @@ const secondsFormat = new Intl.NumberFormat('en-US', {
 function formatBasicTime(value: string) {
   const seconds = parseCycleSeconds(value);
   return seconds === undefined ? value.trim() : secondsFormat.format(seconds);
-}
-
-function getGateMode(value: string) {
-  const mode = value.trim().toUpperCase().replace(/\s*TYPE$/, '');
-  return GATE_MODES.includes(mode) ? mode : '';
-}
-
-function getGateStatus(value: string, delayTime: string, actionTime: string) {
-  if (getGateMode(value)) return '사용 중';
-
-  const hasZeroTime = [delayTime, actionTime].some((time) => time.trim() !== '' && Number(time) === 0);
-  return hasZeroTime ? '미사용' : '—';
 }
 
 interface Props {
@@ -276,8 +257,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
             </TableHead>
             <tbody>
               {sheet.heaters.map((h, i) => {
-                const name = h.name.replace(/\s+/g, '');
-                if (name === '유온' || name === '호퍼입구') return null;
+                if (!isVisibleHeater(h.name)) return null;
 
                 return (
                   <tr key={h.name} className="odd:bg-[#f4f7fb]">
@@ -342,7 +322,7 @@ export function SheetView({ sheet, update, forceOpen = false, captureMode = fals
 function HotRunnerSection({ sheet, update, forceOpen, expandSignal = 0, captureMode = false }: HotRunnerProps) {
   const usedCount = sheet.hotRunner.filter((zone) => zone.used.v === '사용').length;
   const zoneCount = sheet.hotRunner.length;
-  const zonesPerColumn = 12;
+  const zonesPerColumn = HOT_RUNNER_ZONES_PER_COLUMN;
   const columns = Array.from({ length: Math.ceil(zoneCount / zonesPerColumn) }, (_, index) => index * zonesPerColumn);
 
   return (
