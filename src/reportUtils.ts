@@ -36,6 +36,34 @@ export function buildConditionSummary(sheet: InjectionSheet): ReportSummaryLine[
   return lines;
 }
 
+/**
+ * 파일명·메일 제목에 함께 쓰는 값. 화면 표시용 대체문구('금형 미지정' 등)와
+ * 파일명에 쓸 수 없는 문자를 걸러 낸다.
+ */
+function titlePart(value: string | undefined): string {
+  const text = (value ?? '').trim();
+  const squashed = text.replace(/\s+/g, '');
+  if (!text || text === '-' || text === '—') return '';
+  if (squashed === '금형미지정' || squashed === '모델미지정' || squashed === '파트미지정') return '';
+  return text.replace(/[\p{Cc}<>:"/\\|?*]/gu, '-').replace(/[. ]+$/, '');
+}
+
+/**
+ * PPTX 첨부 파일명과 메일 제목이 언제나 같도록 한 곳에서 만드는 제목 뼈대.
+ * 예: DV8700TK_DC64-03913A002_T1_시사출보고서 (확장자 제외)
+ */
+export function getReportTitleBase(report: TrialReport): string {
+  const model = titlePart(report.modelName) || '모델미지정';
+  const code = titlePart(report.codeNo) || titlePart(report.mold) || 'Code없음';
+  const stage = titlePart(report.tryStage) || 'T1';
+  return `${model}_${code}_${stage}_시사출보고서`;
+}
+
+/** PPTX 첨부 파일명 = 메일 제목 + '.pptx' */
+export function getReportFileName(report: TrialReport): string {
+  return `${getReportTitleBase(report)}.pptx`;
+}
+
 function defectLabel(p: ReportPhoto): string {
   const list: string[] = [...p.defects];
   if (p.defects.includes('기타') && p.customDefect.trim()) {
@@ -47,9 +75,12 @@ function defectLabel(p: ReportPhoto): string {
 
 export function buildReportText(report: TrialReport, sheet: InjectionSheet): string {
   const L: string[] = [];
-  L.push(`[시사출 보고서] ${report.mold || '금형 미지정'} (${report.tryStage})`);
+  L.push(getReportTitleBase(report));
   L.push(`작성일: ${report.date || '—'}`);
   L.push(`모델명: ${report.modelName || '—'} / 품명: ${report.partName || '—'} / Code-No.: ${report.codeNo || '—'}`);
+  // 금형 이름은 Code-No.가 없을 때만 제목에 들어가므로, 있을 때는 본문에 따로 남긴다.
+  const mold = titlePart(report.mold);
+  if (mold && mold !== titlePart(report.codeNo)) L.push(`금형: ${mold}`);
   L.push(`수지: ${report.resin || '—'}`);
   L.push('');
   L.push('■ 핵심 사출조건');
@@ -72,15 +103,15 @@ export function buildReportText(report: TrialReport, sheet: InjectionSheet): str
 }
 
 export function openReportMail(report: TrialReport, sheet: InjectionSheet) {
-  const mold = report.mold.trim() || '금형미지정';
-  const subject = encodeURIComponent(`[시사출보고서] ${mold}_${report.tryStage}`);
+  // 제목은 PPTX 첨부 파일명(확장자 제외)과 글자 하나까지 같게 맞춘다.
+  const subject = encodeURIComponent(getReportTitleBase(report));
   const body = encodeURIComponent(buildReportText(report, sheet));
   window.location.href = `mailto:?subject=${subject}&body=${body}`;
 }
 
 export async function shareReport(report: TrialReport, sheet: InjectionSheet): Promise<'shared' | 'copied'> {
   const text = buildReportText(report, sheet);
-  const title = `[시사출보고서] ${report.mold || '금형 미지정'} (${report.tryStage})`;
+  const title = getReportTitleBase(report);
   if (navigator.share) {
     try {
       await navigator.share({ title, text });

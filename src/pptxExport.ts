@@ -1,6 +1,6 @@
 import PptxGenJS from 'pptxgenjs';
 import type { TrialReport } from './types';
-import { SEVERITY_ORDER } from './reportUtils';
+import { SEVERITY_ORDER, getReportFileName, getReportTitleBase } from './reportUtils';
 
 const FONT = '맑은 고딕';
 const NAVY = '1F3864';
@@ -166,7 +166,7 @@ export async function downloadReportPptx(report: TrialReport) {
   const pptx = new PptxGenJS();
   pptx.defineLayout({ name: 'WIDE', width: 13.33, height: 7.5 });
   pptx.layout = 'WIDE';
-  pptx.title = `${report.modelName || report.mold}_${report.tryStage}_시사출보고서`;
+  pptx.title = getReportTitleBase(report);
 
   const sorted = [...report.photos].sort(
     (a, b) => SEVERITY_ORDER[a.severity] - SEVERITY_ORDER[b.severity]
@@ -278,6 +278,7 @@ export async function downloadReportPptx(report: TrialReport) {
     });
   }
 
-  const fileName = `${report.modelName || '모델미지정'}_${report.codeNo || report.mold || 'Code없음'}_${report.tryStage}_시사출보고서.pptx`;
+  // 메일 제목과 같은 헬퍼를 써서 첨부 파일명과 제목이 절대 어긋나지 않게 한다.
+  const fileName = getReportFileName(report);
   await pptx.writeFile({ fileName });
 }
